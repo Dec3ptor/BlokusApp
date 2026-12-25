@@ -4,6 +4,54 @@ let prior = null,
   last = "",
   cached = "",
   analysis;
+// Inspect the central square before grid tracking. A cropped white board can
+// still produce a plausible quadrilateral while the camera is over the tray.
+function trayFocus(data, colour) {
+  const size = 100,
+    mask = new Uint8Array(size * size),
+    white = new Uint8Array(mask.length);
+  let pale = 0;
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = 4 * ((4 * y + 2) * 400 + 4 * x + 2),
+        j = y * size + x;
+      const r = data[i],
+        g = data[i + 1],
+        b = data[i + 2];
+      mask[j] = +tileInk(r, g, b, colour);
+      white[j] = +(
+        Math.min(r, g, b) > 145 && Math.max(r, g, b) - Math.min(r, g, b) < 40
+      );
+      if (x >= 25 && x < 75 && y >= 25 && y < 75) pale += white[j];
+    }
+  if (pale > 950) return false;
+  let count = 0,
+    area = 0,
+    central = 0;
+  for (const p of blobs(mask, size, 10)) {
+    const w = p.x1 - p.x0 + 1,
+      h = p.y1 - p.y0 + 1;
+    if (Math.min(w, h) < 2 || Math.max(w, h) > 39 || p.size < 0.23 * w * h)
+      continue;
+    const x = (p.x0 + p.x1) / 2,
+      y = (p.y0 + p.y1) / 2;
+    if (Math.hypot(x - 50, y - 50) > 44) continue;
+    let light = 0,
+      total = 0;
+    for (let a = Math.max(0, p.x0 - 2); a <= Math.min(99, p.x1 + 2); a++)
+      for (let b = Math.max(0, p.y0 - 2); b <= Math.min(99, p.y1 + 2); b++) {
+        if (a >= p.x0 && a <= p.x1 && b >= p.y0 && b <= p.y1) continue;
+        total++;
+        light += white[b * size + a];
+      }
+    if (light > total * 0.24) continue;
+    count++;
+    area += p.size;
+    if (Math.hypot(x - 50, y - 50) < 25) central++;
+  }
+  return count >= 3 && central >= 1 && area >= 65;
+}
+
 onmessage = ({
   data: {
     buffer,
@@ -14,6 +62,7 @@ onmessage = ({
     shared,
     owner,
     config,
+    automatic,
     looseMode,
     boardProbe,
     piecesProbe,
@@ -23,11 +72,11 @@ onmessage = ({
 }) => {
   const pixels = new Uint8ClampedArray(buffer);
   if (looseMode) {
-    // A complete grid takes priority over pieces that happen to be beside it.
+    // Stay with the tray while it dominates the centre.
     if (boardProbe) {
       const probe = new Uint8ClampedArray(boardProbe);
       const q = locate(probe, 400, prior) || paleBoard(probe, 400);
-      if (q) {
+      if (q && !trayFocus(probe, colour)) {
         const b = sampleGrid(probe, 400, q);
         if ([1, 2, 3, 4].every((c) => !inventory(b, c).bad.length)) {
           prior = q;
@@ -44,6 +93,12 @@ onmessage = ({
     last = "";
     const { seen, found } = scanLoose(pixels, n, colour, target);
     postMessage({ config, state: "pieces", seen, found });
+    return;
+  }
+  if (automatic && trayFocus(pixels, colour)) {
+    prior = null;
+    last = "";
+    postMessage({ config, state: "trayFocus" });
     return;
   }
   const q = locate(pixels, n, prior) || paleBoard(pixels, n);

@@ -124,7 +124,7 @@ const visionFeed = (() => {
     } else {
       misses = d.state === "search" ? misses + 1 : 0;
       confirmations = d.evidence ? confirmations + 1 : 0;
-      if (confirmations >= 2) {
+      if (d.state === "trayFocus" || confirmations >= 2) {
         changeLens(true);
         return true;
       }
@@ -428,7 +428,7 @@ const visionFeed = (() => {
       .join("");
     clear();
     try {
-      worker = new Worker("live-worker.js?v=13");
+      worker = new Worker("live-worker.js?v=14");
       worker.onmessage = ({ data: d }) => {
         if (!d.busy) busy = false;
         if (d.config !== config() || mode !== "live") return;
@@ -460,7 +460,7 @@ const visionFeed = (() => {
       sample.drawImage(frame, 0, 0, n, n);
       const { buffer } = sample.getImageData(0, 0, n, n).data;
       sent.getContext("2d").drawImage(frame, 0, 0);
-      const piecesProbe = automatic && misses >= 2 ? trayBuffer() : null;
+      const piecesProbe = automatic && misses >= 1 ? trayBuffer() : null;
       busy = true;
       worker.postMessage(
         {
@@ -472,6 +472,7 @@ const visionFeed = (() => {
           shared,
           owner,
           config: config(),
+          automatic,
           piecesProbe,
           pieceSize,
           target: cachedGoal?.colour === colour ? cachedGoal.move?.id : null,
