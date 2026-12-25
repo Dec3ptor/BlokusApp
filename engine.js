@@ -94,13 +94,19 @@ function legal(b, c, used, home) {
       !m.cells.some((i) => blocked[i]),
   );
 }
-function solve(b, c, home) {
+function solve(b, c, home, players = 4, shared = 4, owner = 1) {
   const inv = names.map((_, k) => (k ? inventory(b, k) : null));
   const bad = inv.slice(1).flatMap((v) => v.bad);
   const { used } = inv[c];
   if (bad.length) return { bad, moves: [], used };
+  // In three-player games, the shared colour has no score of its own.
+  const neutral = players === 3 ? shared : 0;
+  const ally = players === 2 ? ((c + 1) % 4) + 1 : c === neutral ? owner : 0;
+  const protect = new Set(ally ? gates(b, ally) : []);
   const enemy = new Set(
-    [1, 2, 3, 4].filter((k) => k != c).flatMap((k) => gates(b, k)),
+    [1, 2, 3, 4]
+      .filter((k) => k != c && k != ally && k != neutral)
+      .flatMap((k) => gates(b, k)),
   );
   const before = gates(b, c).length;
   const moves = legal(b, c, used, home)
@@ -115,9 +121,10 @@ function solve(b, c, home) {
         ),
       );
       const score =
-        m.cells.length * 6 +
-        gain * 1.65 +
-        block * 4 -
+        m.cells.length * (c === neutral ? 0.25 : 6) -
+        7 * m.cells.filter((i) => protect.has(i)).length +
+        gain * (c === neutral ? 0 : 1.65) +
+        block * (c === neutral ? 9 : 4) -
         reach * (used.size < 6 ? 1.8 : 0.3);
       return { ...m, gain, block, score, next };
     })
@@ -125,7 +132,7 @@ function solve(b, c, home) {
   // Re-rank the shortlist by actual follow-up mobility before opposition replies.
   for (const m of moves.slice(0, 24)) {
     m.follow = legal(m.next, c, new Set([...used, m.id]), home).length;
-    m.score += Math.log(1 + m.follow) * 2;
+    if (c !== neutral) m.score += Math.log(1 + m.follow) * 2;
   }
   return { moves: moves.sort((a, b) => b.score - a.score), bad, used };
 }

@@ -136,14 +136,74 @@ function choose(c) {
   home = corners[c - 1];
   analyse();
 }
+let players = 4,
+  shared = 4,
+  owner = 1;
+$("players").onchange = () => {
+  const n = +$("players").value;
+  if (mode === "game") {
+    if (
+      game.b.some(Boolean) &&
+      !game.done &&
+      !confirm("Restart Star Draft with a different player count?")
+    ) {
+      $("players").value = game.scores.length;
+      return;
+    }
+    newGame(n);
+  } else {
+    players = n;
+    analyse();
+  }
+};
+function teamUI() {
+  $("players").hidden = mode !== "view";
+  $("players").value = players;
+  const selectColour = (key, k, skip) =>
+    '<select aria-label="' +
+    key +
+    '" style="min-height:36px;padding:0 6px" onchange="' +
+    key +
+    '=+this.value;analyse()">' +
+    [1, 2, 3, 4]
+      .filter((i) => i !== skip)
+      .map(
+        (i) =>
+          '<option value="' +
+          i +
+          '" ' +
+          (i === k ? "selected" : "") +
+          ">" +
+          names[i] +
+          "</option>",
+      )
+      .join("") +
+    "</select>";
+  $("team").innerHTML =
+    mode !== "view" || players === 4
+      ? ""
+      : players === 2
+        ? "<p>Paired with " +
+          names[((colour + 1) % 4) + 1] +
+          ". Both colours score together.</p>"
+        : "<p>Shared " +
+          selectColour("shared", shared) +
+          (colour === shared
+            ? " Protect " + selectColour("owner", owner, shared)
+            : " · Unscored") +
+          "</p>";
+}
 function analyse() {
+  if (owner === shared) owner = shared === 1 ? 2 : 1;
+
   rank = 0;
   if (board[home] && !board.includes(colour))
     home = corners.find((i) => !board[i]) ?? home;
-  result = solve(board, colour, home);
+  result = solve(board, colour, home, players, shared, owner);
   render();
 }
 function render() {
+  teamUI();
   const edit = mode == "edit",
     cam = ["align", "live"].includes(mode),
     live = mode == "live";
@@ -571,11 +631,11 @@ function target(i, p) {
     ? ids
     : null;
 }
-function newGame() {
+function newGame(n = game?.scores.length || players) {
   game = {
     b: range(100).map(() => 0),
     turn: 0,
-    scores: [0, 0],
+    scores: Array(n).fill(0),
     rack: [deal(), deal(), deal()],
     done: false,
   };
@@ -586,21 +646,40 @@ function newGame() {
 function gameUI() {
   const { turn, scores, done, rack } = game;
   $("heading").textContent = "Star Draft";
+  $("players").hidden = false;
+  $("players").value = scores.length;
+  $("team").innerHTML =
+    "<p>" +
+    scores
+      .map(
+        (v, i) =>
+          '<span style="color:' +
+          colours[i + 1] +
+          '">' +
+          names[i + 1] +
+          " " +
+          v +
+          "</span>",
+      )
+      .join(" · ") +
+    "</p>";
+  const winners = scores.flatMap((v, i) =>
+    v === Math.max(...scores) ? [names[i + 1]] : [],
+  );
   $("status").textContent = done
-    ? scores[0] == scores[1]
+    ? winners.length > 1
       ? "Draw"
-      : (scores[0] > scores[1] ? "Blue" : "Red") + " wins"
-    : (turn ? "Red" : "Blue") + " to play";
+      : winners[0] + " wins"
+    : names[turn + 1] + " to play";
   $("extra").innerHTML = "";
   $("message").textContent =
-    "Two players share one device. Choose a tile, then tap its top-left bounding square anywhere it fits. Each square scores 1, stars add 3 and completing a line adds 5. Highest score wins when no tile fits.";
-  $("controls").querySelector("h2").textContent =
-    "Blue " + scores[0] + "   /   Red " + scores[1];
+    "Pass the device after each turn. Choose a tile and tap the top-left of its bounding box. Each square scores 1, stars add 3 and completing a line adds 5. Highest score wins when no tile fits.";
+  $("controls").querySelector("h2").textContent = "Shared tiles";
   $("palette").style.display = "flex";
   $("palette").innerHTML = rack
     .map(
       (p, i) =>
-        `<button style="--c:${colours[turn ? 3 : 1]}" class="${i == choice ? "chosen" : ""}" onclick="choice=${i};preview=null;gameUI()"><canvas id="rack${i}" width="120" height="100" style="width:66px"></canvas></button>`,
+        `<button style="--c:${colours[turn + 1]}" class="${i == choice ? "chosen" : ""}" onclick="choice=${i};preview=null;gameUI()"><canvas id="rack${i}" width="120" height="100" style="width:66px"></canvas></button>`,
     )
     .join("");
   rack.forEach((p, i) =>
@@ -610,7 +689,7 @@ function gameUI() {
         10 + (j % 20) * 25,
         Math.floor(j / 20) * 25,
         23,
-        turn ? 3 : 1,
+        turn + 1,
       ),
     ),
   );
@@ -625,7 +704,7 @@ function gameDraw() {
     const x = 32 + (i % 10) * 104,
       y = 32 + Math.floor(i / 10) * 104,
       g = preview?.includes(i);
-    tile(ctx, x, y, 99, g ? (game.turn ? 3 : 1) : game.b[i], g);
+    tile(ctx, x, y, 99, g ? game.turn + 1 : game.b[i], g);
     if (!game.b[i] && star(i)) {
       ctx.fillStyle = "#ffe280";
       ctx.textAlign = "center";
@@ -651,7 +730,7 @@ function gameTap(x, y) {
 function place() {
   if (!preview || game.done) return;
   for (const i of preview) {
-    game.b[i] = game.turn ? 3 : 1;
+    game.b[i] = game.turn + 1;
     game.scores[game.turn] +=
       1 +
       3 * star(i) +
@@ -659,7 +738,7 @@ function place() {
       5 * range(10).every((j) => game.b[(i % 10) + 10 * j]);
   }
   game.rack[choice] = deal();
-  game.turn ^= 1;
+  game.turn = (game.turn + 1) % game.scores.length;
   preview = null;
   game.done = !game.rack.some((p) =>
     range(4).some(() => {
