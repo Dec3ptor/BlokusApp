@@ -32,6 +32,7 @@
     near,
     diagonal,
     catalog,
+    canPlay = [],
     legalMoves = [],
     piece,
     form,
@@ -150,13 +151,17 @@
   function advance() {
     clearTimeout(timer);
     preview = anchor = null;
-    for (let k = 0; k < g.seats.length; k++) {
-      legalMoves = possible(g.b, g.active, g.hands[g.active]);
-      if (legalMoves.length) break;
-      g.hint = null;
+    // Evaluate every seat on the same board, including when only AI seats remain.
+    const movesBySeat = g.hands.map((hand, i) =>
+      hand.length ? possible(g.b, i, hand) : [],
+    );
+    canPlay = movesBySeat.map((moves) => moves.length > 0);
+    g.done = !canPlay.some(Boolean);
+    if (!canPlay[g.active]) g.hint = null;
+    while (!g.done && !canPlay[g.active]) {
       g.active = (g.active + 1) % g.seats.length;
     }
-    g.done = !legalMoves.length;
+    legalMoves = movesBySeat[g.active];
     if (!g.done) {
       const m = legalMoves[0];
       piece = m.id;
@@ -343,6 +348,14 @@
         ? winners[0] + " wins"
         : "Tie"
       : who(c) + (human() ? " to play" : " · " + seat() + " AI");
+    $("scoreTitle").textContent = g.done ? "Final scores" : "Squares left";
+    const seatStatus = (i) => {
+      if (!g.hands[i].length) return "All pieces used";
+      if (!canPlay[i]) return "Blocked";
+      return g.seats[i] === "Human"
+        ? "Human · " + g.hints[i] + (g.hints[i] === 1 ? " hint" : " hints")
+        : g.seats[i] + " AI";
+    };
     $("scores").innerHTML = scores
       .map(
         (s, i) =>
@@ -351,8 +364,7 @@
           '"></i>' +
           who(i) +
           " · " +
-          g.seats[i] +
-          (g.seats[i] === "Human" ? " · " + g.hints[i] + " hints" : " AI") +
+          seatStatus(i) +
           "<strong>" +
           s +
           "</strong></div>",
@@ -368,7 +380,9 @@
         Math.min(...scores) +
         " squares left"
       : !active
-        ? who(c) + " is thinking…"
+        ? (canPlay.some((able, i) => able && g.seats[i] === "Human")
+            ? ""
+            : "No human moves left. ") + who(c) + " is thinking…"
         : preview
           ? "Check the striped placement, then tap Place piece."
           : !g.b.includes(c + 1)
