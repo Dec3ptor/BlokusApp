@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <title>Corner Lens | Blokus solver</title>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=4" />
   </head>
   <body>
     <header>
@@ -20,8 +20,7 @@
             <circle cx="25" cy="8" r="6" /></svg
           >Corner Lens</strong
         >
-        <button id="solver" class="active" data-icon="focus">Solver</button
-        ><button id="play" data-icon="play">Play</button
+        <button id="jumpScan" data-icon="camera">Scan</button
         ><button id="help" aria-label="Help" data-icon="help"></button>
       </nav>
     </header>
@@ -30,12 +29,14 @@
         <div class="row">
           <h1 id="heading">Board solver</h1>
           <small id="status">Demo board</small>
-          <button
-            id="turnBoard"
-            title="Rotate board clockwise"
-            aria-label="Rotate board clockwise"
-          >
-            ↻
+        </div>
+        <div id="rotateBar" class="row">
+          <button id="turnLeft" aria-label="Rotate board anticlockwise">
+            <span>↶</span> Left
+          </button>
+          <button id="myView">My corner ↓</button>
+          <button id="turnBoard" aria-label="Rotate board clockwise">
+            Right <span>↷</span>
           </button>
         </div>
         <div id="frame">
@@ -47,6 +48,11 @@
           ></canvas>
           <div id="beam" hidden></div>
         </div>
+        <div id="hintBar" class="row">
+          <button id="hint" class="primary">Best next piece</button
+          ><button id="tryMove">Place preview</button>
+        </div>
+        <div id="detail" hidden aria-live="polite"></div>
         <div class="row" id="tools">
           <button id="edit" data-icon="edit">Edit cells</button
           ><button id="undo" data-icon="undo">Undo</button
@@ -93,9 +99,10 @@
     <dialog id="guide">
       <h2>How to scan</h2>
       <p>
-        Tap ↻ for a quarter turn. Coordinates follow the view. Align new photos
-        in their original orientation. Lowest remaining square count wins,
-        including ties. Each colour starts with 89 squares.
+        Use Left or Right for a quarter turn. My corner puts your colour at the
+        lower left. Coordinates follow the view. Align new photos in their
+        original orientation. Lowest remaining square count wins, including
+        ties. Each colour starts with 89 squares.
       </p>
       <p>
         Choose your colour, then centre the whole board inside the camera view.
@@ -111,6 +118,11 @@
         pieces. Clear starts a manual position.
       </p>
       <p>
+        Best next piece highlights the highest-ranked suggestion. Place preview
+        shows its effect on the score. Undo preview returns to the original
+        board. Scan again after the other players move.
+      </p>
+      <p>
         Moves are estimates for standard four-colour Blokus. The solver weighs
         coverage, reach, free corners and blocking, then checks future mobility
         for up to 24 candidates. Opponent replies are unknown.
@@ -119,6 +131,6 @@
     </dialog>
     <video id="video" playsinline muted hidden></video>
     <script src="engine.js"></script>
-    <script src="app.js"></script>
+    <script src="app.js?v=4"></script>
   </body>
 </html>

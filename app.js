@@ -5,7 +5,7 @@ const icons = {
   camera: "M3 6H7L9 3H15L17 6H21V20H3Z M16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13",
   image: "M3 3H21V21H3Z M3 17L9 11L14 16L17 13L21 17 M15 8h1",
   focus: "M3 8V3H8M16 3H21V8M21 16V21H16M8 21H3V16M8 8H16V16H8Z",
-  play: "M6 4L20 12L6 20Z",
+
   help: "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M9 9A3 3 0 1 1 13 12L12 14M12 17v.2",
   edit: "M4 16L17 3L21 7L8 20L3 21ZM14 6L18 10",
   undo: "M9 4L3 10L9 16M4 10H14Q21 10 21 20",
@@ -56,6 +56,7 @@ function demo() {
     ],
   ];
   sample.forEach((cells, k) => cells.forEach((i) => (board[i] = k + 1)));
+  turns = 0;
   source = "Demo board";
   photo = null;
   overlay = false;
@@ -103,18 +104,44 @@ function viewIndex(i, n = turns, width = 20) {
 function viewLabel(i) {
   return label(viewIndex(i));
 }
-$("turnBoard").onclick = () => {
-  if (mode === "game") {
-    game.b = game.b.map((_, i) => game.b[viewIndex(i, 3, 10)]);
-    if (preview) {
-      preview = preview.map((i) => viewIndex(i, 1, 10));
-      game.rack[choice] = rotate(game.rack[choice]);
-    }
-    gameUI();
-  } else {
-    turns = (turns + 1) % 4;
-    render();
+let trial = null,
+  detail = false;
+function rotateView(n) {
+  turns = (turns + n + 4) % 4;
+  render();
+}
+$("turnBoard").onclick = () => rotateView(1);
+$("turnLeft").onclick = () => rotateView(-1);
+$("myView").onclick = () => {
+  const i = corners.find((i) => board[i] === colour) ?? home;
+  turns = 3 - corners.indexOf(i);
+  render();
+};
+$("jumpScan").onclick = () => {
+  $("scan").click();
+};
+$("hint").onclick = () => {
+  rank = 0;
+  detail = !detail;
+  render();
+  $("frame").scrollIntoView({ block: "nearest", behavior: "smooth" });
+};
+function restoreTrial() {
+  if (!trial) return;
+  ({ board, photo, overlay, source, rank } = trial);
+  trial = null;
+}
+$("tryMove").onclick = () => {
+  if (trial) restoreTrial();
+  else {
+    const m = result.moves[rank];
+    if (!m) return;
+    trial = { board, photo, overlay, source, rank };
+    board = m.next.slice();
+    overlay = false;
+    source = "Preview";
   }
+  render();
 };
 function standings() {
   const panel = $("standings");
@@ -167,7 +194,6 @@ function standings() {
       : "");
 }
 function draw() {
-  if (mode == "game") return gameDraw();
   if (["align", "live"].includes(mode) || (overlay && mode == "view")) {
     ctx.save();
     if (mode === "view") {
@@ -191,7 +217,8 @@ function draw() {
     const j = viewIndex(i),
       x = 58 + (j % 20) * 51,
       y = 58 + Math.floor(j / 20) * 51;
-    const ghost = mode == "view" && result.moves[rank]?.cells.includes(i);
+    const ghost =
+      !trial && mode == "view" && result.moves[rank]?.cells.includes(i);
     tile(ctx, x, y, 48, ghost ? colour : c, ghost);
     if (result.bad.includes(i)) {
       ctx.fillStyle = "white";
@@ -222,21 +249,8 @@ let players = 4,
   shared = 4,
   owner = 1;
 $("players").onchange = () => {
-  const n = +$("players").value;
-  if (mode === "game") {
-    if (
-      game.b.some(Boolean) &&
-      !game.done &&
-      !confirm("Restart Star Draft with a different player count?")
-    ) {
-      $("players").value = game.scores.length;
-      return;
-    }
-    newGame(n);
-  } else {
-    players = n;
-    analyse();
-  }
+  players = +$("players").value;
+  analyse();
 };
 function teamUI() {
   $("players").hidden = mode !== "view";
@@ -276,6 +290,8 @@ function teamUI() {
           "</p>";
 }
 function analyse() {
+  restoreTrial();
+  detail = false;
   if (owner === shared) owner = shared === 1 ? 2 : 1;
 
   rank = 0;
@@ -286,7 +302,37 @@ function analyse() {
 }
 function render() {
   standings();
-  $("turnBoard").hidden = ["live", "align"].includes(mode);
+  $("rotateBar").hidden = ["live", "align"].includes(mode);
+  $("hintBar").hidden = mode !== "view" || !result.moves.length;
+  $("tryMove").textContent = trial ? "Undo preview" : "Place preview";
+  $("hint").disabled = !!trial;
+  $("hint").textContent = trial
+    ? "Preview · " + result.moves[rank].id
+    : "Best next piece";
+  const move = result.moves[rank];
+  $("detail").hidden = mode !== "view" || !move || (!trial && !detail);
+  if (move)
+    $("detail").textContent = trial
+      ? names[colour] +
+        " · " +
+        (89 - board.filter((c) => c === colour).length) +
+        " squares left"
+      : names[colour] +
+        " · " +
+        move.id +
+        " piece · " +
+        move.cells.map(viewLabel).join(" ");
+  if (detail && !trial && rank === 0) $("hint").textContent = "Hide details";
+  $("jumpScan").hidden = mode !== "view";
+  $("myView").textContent = "My corner";
+  $("myView").title = "Move " + names[colour] + " to the bottom left";
+  $("myView").style.color = colours[colour];
+  $("undo").hidden =
+    $("edit").hidden =
+    $("reset").hidden =
+    $("example").hidden =
+      !!trial;
+
   teamUI();
   const edit = mode == "edit",
     cam = ["align", "live"].includes(mode),
@@ -327,9 +373,9 @@ function render() {
     extra =
       '<button class="primary" onclick="finish()">Analyse changes</button>';
   else {
-    if (photo)
+    if (photo && !trial)
       extra = `<div class="row"><button onclick="overlay=!overlay;render()">${overlay ? "Show grid" : "Show photo"}</button><button onclick="align(photo)">Realign</button></div>`;
-    if (!board.includes(colour))
+    if (!trial && !board.includes(colour))
       extra +=
         '<p>Starting corner <select onchange="home=+this.value;analyse()">' +
         corners
@@ -349,7 +395,9 @@ function render() {
     };
   box.hidden = cam || edit;
   if (!box.hidden) {
-    if (!m)
+    if (trial)
+      box.innerHTML = `<b>Placement preview</b><h2 style="margin-top:12px">${names[colour]} · ${m.id} piece</h2><p>${89 - trial.board.filter((c) => c === colour).length} → ${89 - board.filter((c) => c === colour).length} squares left. Scan again after the other players move.</p>`;
+    else if (!m)
       box.innerHTML =
         "<h2>" +
         (result.bad.length
@@ -365,7 +413,7 @@ function render() {
           : "Check the board and selected colour.") +
         "</p>";
     else {
-      box.innerHTML = `<div class="row"><b>${rank ? "Alternative " + rank : "Top move"}</b><button style="margin-left:auto" aria-label="Previous move" onclick="cycle(-1)">←</button><button aria-label="Next move" onclick="cycle(1)">→</button></div>
+      box.innerHTML = `<div class="row"><b>${rank ? "Alternative " + rank : "Best next piece"}</b><button style="margin-left:auto" aria-label="Previous move" onclick="cycle(-1)">←</button><button aria-label="Next move" onclick="cycle(1)">→</button></div>
  <div class="move"><canvas id="piece" width="170" height="170"></canvas><div><h3>${m.id} piece</h3><div class="sub">${m.cells.map(viewLabel).join(" · ")}</div></div></div>
  <div class="stats"><div><span>${result.moves.length}</span>Legal moves</div><div><span>${21 - result.used.size}</span>Pieces left</div><div><span>${m.block}</span>Corners blocked</div></div>`;
       const w = Math.max(...m.form.map((i) => i % 20)) + 1,
@@ -386,6 +434,7 @@ function render() {
 function cycle(d) {
   const n = Math.min(10, result.moves.length);
   rank = (rank + d + n) % n;
+  detail = false;
   render();
 }
 function finish() {
@@ -466,6 +515,8 @@ function defaultPoints(m) {
   ];
 }
 $("scan").onclick = async () => {
+  restoreTrial();
+  render();
   const ticket = ++request;
   try {
     $("message").textContent = "Waiting for camera access…";
@@ -485,6 +536,7 @@ $("scan").onclick = async () => {
     await video.play();
     if (ticket != request) return;
     mode = "live";
+    $("heading").scrollIntoView({ block: "start" });
     points = defaultPoints(75);
     render();
   } catch {
@@ -534,9 +586,11 @@ $("file").onchange = async (e) => {
   }
 };
 function align(p) {
+  restoreTrial();
   pending = p;
   points = p.points.map((a) => a.slice());
   mode = "align";
+  $("heading").scrollIntoView({ block: "start" });
   render();
 }
 function cameraDraw() {
@@ -644,8 +698,9 @@ function readBoard() {
   setTimeout(() => {
     $("beam").hidden = true;
     if (mode != "align" || pending !== previous) return;
+    restoreTrial();
     stack.push(board);
-    if (previous !== photo) turns = 0;
+    if (!photo && previous !== photo) turns = 0;
     board = scanned;
     photo = { img: pending.img, points };
     overlay = true;
@@ -681,7 +736,7 @@ function pointer(e, first) {
       source = "Manual";
       draw();
     }
-  } else if (mode == "game" && first) gameTap(x, y);
+  }
 }
 $("grid").onpointerdown = (e) => pointer(e, true);
 $("grid").onpointermove = (e) => {
@@ -689,221 +744,5 @@ $("grid").onpointermove = (e) => {
 };
 $("grid").onlostpointercapture = () => (drag = -1);
 window.addEventListener("pagehide", stop);
-// Star Draft: shared rack, no contact restrictions, row and column bonuses.
-let game, choice, preview;
-function deal(index) {
-  const pool = [
-    "xxx",
-    "xx/x",
-    "x/xx/x",
-    "xx/.xx",
-    "xx/xx",
-    "xxxx",
-    "xx/x/x",
-    "x.x/xxx",
-    "xxx/.x/.x",
-  ];
-  return normal(
-    pool[index ?? Math.floor(Math.random() * pool.length)]
-      .split("/")
-      .flatMap((r, y) => [...r].flatMap((a, x) => (a == "x" ? [[x, y]] : []))),
-  );
-}
-function rotate(p) {
-  return normal(p.map((i) => [-Math.floor(i / 20), i % 20]));
-}
-function target(i, p) {
-  const ids = p.map((j) => i + (j % 20) + 10 * Math.floor(j / 20));
-  return ids.every(
-    (k, t) => k < 100 && (i % 10) + (p[t] % 20) < 10 && !game.b[k],
-  )
-    ? ids
-    : null;
-}
-function newGame(n = game?.scores.length || players, low = game?.low ?? true) {
-  const hands = range(n).map(() => range(9).map((i) => deal(i)));
-  const total = hands[0].reduce((sum, p) => sum + p.length, 0);
 
-  game = {
-    b: range(100).map(() => 0),
-    turn: 0,
-    low,
-    hands,
-    scores: Array(n).fill(low ? total : 0),
-    rack: low ? hands[0] : [deal(), deal(), deal()],
-    done: false,
-  };
-  choice = 0;
-  preview = null;
-  gameUI();
-}
-function gameUI() {
-  const { turn, scores, done, rack } = game;
-  $("heading").textContent = game.low ? "Tile Sprint" : "Star Draft";
-  $("turnBoard").hidden = false;
-  $("standings").hidden = true;
-  $("palette").classList.toggle("hand", game.low);
-
-  $("players").hidden = false;
-  $("players").value = scores.length;
-  $("team").innerHTML =
-    "<p>" +
-    scores
-      .map(
-        (v, i) =>
-          '<span style="color:' +
-          colours[i + 1] +
-          '">' +
-          names[i + 1] +
-          " " +
-          v +
-          "</span>",
-      )
-      .join(" · ") +
-    "</p>";
-  const winners = scores.flatMap((v, i) =>
-    v === (game.low ? Math.min : Math.max)(...scores) ? [names[i + 1]] : [],
-  );
-  $("status").textContent = done
-    ? winners.length > 1
-      ? "Draw"
-      : winners[0] + " wins"
-    : names[turn + 1] + " to play";
-  $("extra").innerHTML = "";
-  $("extra").innerHTML =
-    '<select aria-label="Scoring mode" onchange="switchRules(this)"><option value="low" ' +
-    (game.low ? "selected" : "") +
-    '>Fewest squares left</option><option value="stars" ' +
-    (!game.low ? "selected" : "") +
-    ">Star Draft</option></select>";
-  $("message").textContent = game.low
-    ? "Each player starts with the same nine tiles. Choose one and tap the top-left of its bounding box. Place anywhere it fits. Blocked players skip automatically. Fewest unplayed squares wins."
-    : "Pass the device after each turn. Choose a tile and tap the top-left of its bounding box. Each square scores 1, stars add 3 and completing a line adds 5. Highest score wins when no tile fits.";
-  $("controls").querySelector("h2").textContent = game.low
-    ? "Your tiles"
-    : "Shared tiles";
-  $("palette").style.display = "flex";
-  $("palette").innerHTML = rack
-    .map(
-      (p, i) =>
-        `<button style="--c:${colours[turn + 1]}" class="${i == choice ? "chosen" : ""}" onclick="choice=${i};preview=null;gameUI()"><canvas id="rack${i}" width="120" height="100" style="width:66px"></canvas></button>`,
-    )
-    .join("");
-  rack.forEach((p, i) =>
-    p.forEach((j) =>
-      tile(
-        $("rack" + i).getContext("2d"),
-        10 + (j % 20) * 25,
-        Math.floor(j / 20) * 25,
-        23,
-        turn + 1,
-      ),
-    ),
-  );
-  $("results").hidden = false;
-  $("results").innerHTML =
-    `<div class="row"><button ${done ? "disabled" : ""} onclick="game.rack[choice]=rotate(game.rack[choice]);preview=null;gameUI()">Rotate</button><button class="primary" onclick="place()" ${preview && !done ? "" : "disabled"}>Place</button><button onclick="newGame()">Restart</button></div>`;
-  gameDraw();
-}
-function gameDraw() {
-  ctx.clearRect(0, 0, 1100, 1100);
-  for (let i = 0; i < 100; i++) {
-    const x = 32 + (i % 10) * 104,
-      y = 32 + Math.floor(i / 10) * 104,
-      g = preview?.includes(i);
-    tile(ctx, x, y, 99, g ? game.turn + 1 : game.b[i], g);
-    if (!game.low && !game.b[i] && star(i)) {
-      ctx.fillStyle = "#ffe280";
-      ctx.textAlign = "center";
-      ctx.font = "52px system-ui";
-      ctx.fillText("★", x + 50, y + 67);
-    }
-  }
-}
-function star(i) {
-  return [12, 17, 21, 28, 44, 45, 54, 55, 71, 78, 82, 87].includes(i);
-}
-function gameTap(x, y) {
-  if (game.done) return;
-  const a = Math.floor((x - 32) / 104),
-    b = Math.floor((y - 32) / 104);
-  if (Math.min(a, b) < 0 || Math.max(a, b) > 9) return;
-  preview = target(a + b * 10, game.rack[choice]);
-  gameUI();
-  if (!preview)
-    $("message").textContent =
-      "This tile won’t fit there. Rotate it or try a different square.";
-}
-function switchRules(el) {
-  if (
-    game.b.some(Boolean) &&
-    !game.done &&
-    !confirm("Start a new game with different scoring?")
-  ) {
-    gameUI();
-    return;
-  }
-  newGame(game.scores.length, el.value === "low");
-}
-function fits(rack) {
-  return rack.some((p) =>
-    range(4).some(() => {
-      p = rotate(p);
-      return range(100).some((i) => target(i, p));
-    }),
-  );
-}
-function place() {
-  if (!preview || game.done) return;
-  for (const i of preview) {
-    game.b[i] = game.turn + 1;
-    game.scores[game.turn] += game.low
-      ? -1
-      : 1 +
-        3 * star(i) +
-        5 * range(10).every((j) => game.b[i - (i % 10) + j]) +
-        5 * range(10).every((j) => game.b[(i % 10) + 10 * j]);
-  }
-  preview = null;
-  if (game.low) {
-    game.rack.splice(choice, 1);
-    choice = 0;
-    game.done = true;
-    for (let j = 0; j < game.scores.length; j++) {
-      game.turn = (game.turn + 1) % game.scores.length;
-      game.rack = game.hands[game.turn];
-      if (fits(game.rack)) {
-        game.done = false;
-        break;
-      }
-    }
-  } else {
-    game.rack[choice] = deal();
-    game.turn = (game.turn + 1) % game.scores.length;
-    game.done = !fits(game.rack);
-  }
-  gameUI();
-}
-$("play").onclick = () => {
-  stop();
-  mode = "game";
-  $("solver").className = "";
-  $("play").className = "active";
-  $("tools").style.display =
-    $("inputs").style.display =
-    $("privacy").style.display =
-      "none";
-  $("grid").style.touchAction = "auto";
-  if (game) gameUI();
-  else newGame();
-};
-$("solver").onclick = () => {
-  if (mode != "game") return;
-  $("palette").classList.remove("hand");
-  $("solver").className = "active";
-  $("play").className = "";
-  $("privacy").style.display = "";
-  if (photo) points = photo.points;
-  finish();
-};
 demo();
