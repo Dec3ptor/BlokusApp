@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <title>Corner Lens | Blokus solver</title>
-    <link rel="stylesheet" href="style.css?v=4" />
+    <link rel="stylesheet" href="style.css?v=5" />
   </head>
   <body>
     <header>
@@ -20,11 +20,12 @@
             <circle cx="25" cy="8" r="6" /></svg
           >Corner Lens</strong
         >
-        <button id="jumpScan" data-icon="camera">Scan</button
+        <button id="jumpScan" class="active">Solver</button
+        ><button id="playTab">Play</button
         ><button id="help" aria-label="Help" data-icon="help"></button>
       </nav>
     </header>
-    <main>
+    <main id="solverView">
       <section>
         <div class="row">
           <h1 id="heading">Board solver</h1>
@@ -96,6 +97,78 @@
         <div id="privacy">Photos are processed on this device.</div>
       </aside>
     </main>
+    <main id="match" hidden>
+      <section>
+        <div class="row">
+          <h1>Crosslinks</h1>
+          <small id="turnText"></small
+          ><button id="spin" aria-label="Rotate board">↻</button>
+        </div>
+        <div id="arena"></div>
+        <div class="row" id="action">
+          <button id="advise">Best next move · 3</button
+          ><button id="commitMove" class="primary">Place piece</button>
+        </div>
+        <p id="instruction" role="status"></p>
+      </section>
+      <aside>
+        <article id="hand">
+          <div class="row">
+            <h2>Your pieces</h2>
+            <button id="twist">Rotate</button><button id="mirror">Flip</button>
+          </div>
+          <div id="tray"></div>
+        </article>
+        <article>
+          <div class="row">
+            <h2>Squares left</h2>
+            <button id="configure">New game</button>
+          </div>
+          <div id="scores"></div>
+        </article>
+      </aside>
+    </main>
+    <dialog id="setup">
+      <h2>Play Crosslinks</h2>
+      <p>
+        An original corner-placement game. Connect your pieces diagonally or use
+        a ring to join along an edge. Fewest squares left wins.
+      </p>
+      <label
+        >Players<select id="count">
+          <option>4</option>
+          <option>3</option>
+          <option>2</option>
+        </select></label
+      >
+      <div id="seats"></div>
+      <p>
+        Choose Human for pass-and-play. Each person gets three hints per match.
+      </p>
+      <button class="primary" id="begin">Start game</button
+      ><button id="back">Cancel</button>
+    </dialog>
+    <dialog id="rules">
+      <h2>How to play Crosslinks</h2>
+      <p>
+        Cover your coloured starting dot. After that, touch your own tiles
+        diagonally. Ring squares are bridges. You can also connect along an edge
+        if one of the two touching squares has a ring.
+      </p>
+      <p>
+        Select a piece and tap a white dot to preview it. Rotate or flip to see
+        other fits. Tap Place piece to confirm. Dimmed pieces have no legal
+        placement.
+      </p>
+      <p>
+        Best next move uses one of your three hints. Reviewing the same hint
+        again this turn is free. Blocked players skip automatically. When nobody
+        can play, the lowest unplayed square count wins.
+      </p>
+      <button class="primary" onclick="this.parentElement.close()">
+        Got it
+      </button>
+    </dialog>
     <dialog id="guide">
       <h2>How to scan</h2>
       <p>
@@ -131,6 +204,7 @@
     </dialog>
     <video id="video" playsinline muted hidden></video>
     <script src="engine.js"></script>
-    <script src="app.js?v=4"></script>
+    <script src="app.js?v=5"></script>
+    <script src="match.js"></script>
   </body>
 </html>

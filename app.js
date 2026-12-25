@@ -117,9 +117,6 @@ $("myView").onclick = () => {
   turns = 3 - corners.indexOf(i);
   render();
 };
-$("jumpScan").onclick = () => {
-  $("scan").click();
-};
 $("hint").onclick = () => {
   rank = 0;
   detail = !detail;
@@ -323,7 +320,6 @@ function render() {
         " piece · " +
         move.cells.map(viewLabel).join(" ");
   if (detail && !trial && rank === 0) $("hint").textContent = "Hide details";
-  $("jumpScan").hidden = mode !== "view";
   $("myView").textContent = "My corner";
   $("myView").title = "Move " + names[colour] + " to the bottom left";
   $("myView").style.color = colours[colour];
