@@ -165,7 +165,7 @@
   }
   function advance() {
     clearTimeout(timer);
-    preview = null;
+    preview = anchor = null;
     for (let k = 0; k < g.seats.length; k++) {
       legalMoves = possible(g.b, g.active, g.hands[g.active]);
       if (legalMoves.length) break;
@@ -187,13 +187,63 @@
         timer = setTimeout(commit, 480);
       }, 480);
   }
-  function selectMove(m) {
+  // Retain the initial footprint, so four turns or two flips return exactly
+  // to the selected placement, even when intermediate positions need a nudge.
+  let anchor = null;
+  function centre(cells) {
+    const x = cells.reduce((a, i) => a + (i % n), 0) / cells.length;
+    const y = cells.reduce((a, i) => a + Math.floor(i / n), 0) / cells.length;
+    return [x, y];
+  }
+  function transformPreview() {
+    if (!anchor) return null;
+    if (form === anchor.move.v) return anchor.move;
+    const original = anchor.move.cells;
+    const [x, y] = centre(original);
+    function closest(moves, valid) {
+      let best = null,
+        cost = Infinity;
+      for (const m of moves) {
+        if (m.id !== piece || m.v !== form) continue;
+        const overlap = m.cells.filter((i) => original.includes(i)).length;
+        if (!overlap) continue;
+        const [a, b] = centre(m.cells);
+        const distance = (x - a) ** 2 + (y - b) ** 2;
+        if (
+          valid &&
+          distance > 4 &&
+          !m.cells.includes(anchor.cell) &&
+          !m.cells.includes(starts[g.active])
+        )
+          continue;
+        const penalty =
+          distance - overlap * 0.6 - (m.cells.includes(anchor.cell) ? 12 : 0);
+        if (penalty < cost) {
+          best = m;
+          cost = penalty;
+        }
+      }
+      return best;
+    }
+    const fit = closest(legalMoves, true);
+    if (fit) return fit;
+    return { ...closest(catalog[piece], false), blocked: true };
+  }
+  function selectMove(m, cell) {
+    anchor = {
+      move: m,
+      cell:
+        cell ??
+        m.cells.find((i) => i === starts[g.active]) ??
+        m.cells[Math.floor(m.cells.length / 2)],
+    };
+
     piece = m.id;
     form = m.v;
     preview = m;
   }
   function commit() {
-    if (!preview || g.done || !playing) return;
+    if (!preview || preview.blocked || g.done || !playing) return;
     const move = legalMoves.find(
       (m) => m.id === preview.id && String(m.cells) === String(preview.cells),
     );
@@ -224,7 +274,11 @@
       const cls = [
         bridges.has(i) ? "ring" : "",
         targets.has(j) ? "dot" : "",
-        preview?.cells.includes(i) ? "ghost" : "",
+        preview?.cells.includes(i)
+          ? preview.blocked
+            ? "ghost blocked"
+            : "ghost"
+          : "",
         !c && !g.done && starts[g.active] === i && !preview ? "start" : "",
       ].join(" ");
       cells[j] =
@@ -251,7 +305,10 @@
         targets.get(j) ||
         [...targets.values()].find((m) => m.cells.some((i) => screen(i) === j));
       if (m) {
-        preview = m;
+        selectMove(
+          m,
+          m.cells.find((i) => screen(i) === j),
+        );
         renderMatch();
       } else
         $("instruction").textContent =
@@ -307,6 +364,7 @@
           "</strong></div>",
       )
       .join("");
+    $("instruction").classList.remove("warning");
     $("hand").hidden = !active;
     $("action").hidden = !active;
     $("instruction").textContent = g.done
@@ -327,7 +385,12 @@
         ? "Show hint again"
         : "Best next move · " + g.hints[c];
       $("advise").disabled = !g.hint && !g.hints[c];
-      $("commitMove").disabled = !preview;
+      $("commitMove").disabled = !preview || !!preview.blocked;
+      $("instruction").classList.toggle("warning", !!preview?.blocked);
+      if (preview && !preview.blocked)
+        $("instruction").textContent =
+          "Ready to place. Tap another dot to move the piece.";
+
       $("pieceCount").textContent = g.hands[c].length + " / " + tiles.length;
       $("tray").innerHTML = g.hands[c]
         .map((id) => {
@@ -351,7 +414,13 @@
           );
         })
         .join("");
-      if (!legalMoves.some((m) => m.id === piece && m.v === form))
+      if (preview?.blocked)
+        $("instruction").textContent = legalMoves.some(
+          (m) => m.id === piece && m.v === form,
+        )
+          ? "Blocked here. Tap a white dot or turn the piece again."
+          : "No fit this way. Rotate or flip to try again.";
+      else if (!legalMoves.some((m) => m.id === piece && m.v === form))
         $("instruction").textContent =
           "No fits this way. Rotate, flip or select another piece.";
     }
@@ -360,6 +429,8 @@
   $("tray").onclick = (e) => {
     const el = e.target.closest("button");
     if (!el || el.disabled) return;
+    if (piece === +el.dataset.piece) return;
+    anchor = null;
     piece = +el.dataset.piece;
     form = legalMoves.find((m) => m.id === piece).v;
     preview = null;
@@ -368,7 +439,7 @@
   function changeForm(fn) {
     const p = norm(fn(variants[piece][form]));
     form = variants[piece].findIndex((q) => String(q) === String(p));
-    preview = null;
+    preview = transformPreview();
     renderMatch();
   }
   $("twist").onclick = () => changeForm(turn);
@@ -392,6 +463,24 @@
   $("commitMove").onclick = () => {
     if (human()) commit();
   };
+  document.addEventListener("keydown", (e) => {
+    if (
+      !playing ||
+      !g ||
+      g.done ||
+      !human() ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      document.querySelector("dialog[open]")
+    )
+      return;
+    const key = e.key.toLowerCase();
+    if (key === "r" || key === "f") {
+      e.preventDefault();
+      if (!e.repeat) $(key === "r" ? "twist" : "mirror").click();
+    }
+  });
   function seats() {
     const current = [...$("seats").querySelectorAll("select")].map(
       (el) => el.value,

@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <title>Corner Lens | Blokus solver</title>
-    <link rel="stylesheet" href="style.css?v=6" />
+    <link rel="stylesheet" href="style.css?v=7" />
   </head>
   <body>
     <header>
@@ -106,8 +106,17 @@
         </div>
         <div id="arena"></div>
         <div class="row" id="action">
-          <button id="advise">Best next move · 3</button
-          ><button id="commitMove" class="primary">Place piece</button>
+          <button id="twist" title="Rotate piece (R)" aria-keyshortcuts="r">
+            <svg viewBox="0 0 24 24">
+              <path d="M21 10a9 9 0 1 0 -2 8 M21 4v6h-6" /></svg
+            >Rotate
+          </button>
+          <button id="mirror" title="Flip piece (F)" aria-keyshortcuts="f">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 2v20 M8 6L2 18h6z M16 6l6 12h-6z" /></svg
+            >Flip
+          </button>
+          <button id="commitMove" class="primary">Place piece</button>
         </div>
         <p id="instruction" role="status"></p>
       </section>
@@ -115,7 +124,7 @@
         <article id="hand">
           <div class="row">
             <h2>Pieces <span id="pieceCount"></span></h2>
-            <button id="twist">Rotate</button><button id="mirror">Flip</button>
+            <button id="advise">Best next move · 3</button>
           </div>
           <div id="tray"></div>
         </article>
@@ -157,9 +166,10 @@
         if one of the two touching squares has a ring.
       </p>
       <p>
-        Select a piece and tap a white dot to preview it. Rotate or flip to see
-        other fits. Tap Place piece to confirm. Dimmed pieces have no legal
-        placement.
+        Select a piece and tap a white dot to preview it. Rotate (R) or flip (F)
+        to adjust the preview in place. If it turns red, try another orientation
+        or tap a white dot. Tap Place piece to confirm. Dimmed pieces have no
+        legal placement.
       </p>
       <p>
         Best next move uses one of your three hints. Reviewing the same hint
@@ -206,6 +216,6 @@
     <video id="video" playsinline muted hidden></video>
     <script src="engine.js"></script>
     <script src="app.js?v=5"></script>
-    <script src="match.js?v=6"></script>
+    <script src="match.js?v=7"></script>
   </body>
 </html>
