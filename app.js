@@ -94,10 +94,91 @@ function tile(g, x, y, w, c, ghost = false) {
     g.restore();
   }
 }
+let turns = 0;
+function viewIndex(i, n = turns, width = 20) {
+  for (let k = 0; k < n; k++)
+    i = (i % width) * width + width - 1 - Math.floor(i / width);
+  return i;
+}
+function viewLabel(i) {
+  return label(viewIndex(i));
+}
+$("turnBoard").onclick = () => {
+  if (mode === "game") {
+    game.b = game.b.map((_, i) => game.b[viewIndex(i, 3, 10)]);
+    if (preview) {
+      preview = preview.map((i) => viewIndex(i, 1, 10));
+      game.rack[choice] = rotate(game.rack[choice]);
+    }
+    gameUI();
+  } else {
+    turns = (turns + 1) % 4;
+    render();
+  }
+};
+function standings() {
+  const panel = $("standings");
+  panel.hidden = mode !== "view" || !!result.bad.length;
+  if (panel.hidden) return;
+  const groups =
+    players === 2
+      ? [
+          [1, 3],
+          [2, 4],
+        ]
+      : [1, 2, 3, 4]
+          .filter((c) => players !== 3 || c !== shared)
+          .map((c) => [c]);
+  const rows = groups
+    .map((group) => ({
+      title: group.map((c) => names[c]).join(" + "),
+      count: group.length * 89 - board.filter((i) => group.includes(i)).length,
+      group,
+    }))
+    .sort((a, b) => a.count - b.count);
+  const over = [1, 2, 3, 4].every(
+    (c) =>
+      board.includes(c) && !legal(board, c, inventory(board, c).used, 0).length,
+  );
+  const winners = rows
+    .filter((r) => r.count === rows[0].count)
+    .map((r) => r.title);
+  panel.innerHTML =
+    '<div class="row"><h2>Squares left</h2><small>Lowest wins</small></div>' +
+    rows
+      .map(
+        (r) =>
+          '<div class="scoreRow">' +
+          r.group
+            .map((c) => '<i style="background:' + colours[c] + '"></i>')
+            .join("") +
+          r.title +
+          "<strong>" +
+          r.count +
+          "</strong></div>",
+      )
+      .join("") +
+    (over
+      ? "<p><b>" +
+        (winners.length === 1
+          ? winners[0] + " wins"
+          : "Tie · " + winners.join(" / ")) +
+        "</b></p>"
+      : "");
+}
 function draw() {
   if (mode == "game") return gameDraw();
-  if (["align", "live"].includes(mode) || (overlay && mode == "view"))
-    return cameraDraw();
+  if (["align", "live"].includes(mode) || (overlay && mode == "view")) {
+    ctx.save();
+    if (mode === "view") {
+      ctx.translate(550, 550);
+      ctx.rotate((turns * Math.PI) / 2);
+      ctx.translate(-550, -550);
+    }
+    cameraDraw();
+    ctx.restore();
+    return;
+  }
   ctx.clearRect(0, 0, 1100, 1100);
   ctx.textAlign = "center";
   ctx.font = "500 21px system-ui";
@@ -107,8 +188,9 @@ function draw() {
     ctx.fillText(i + 1, 29, 91 + i * 51);
   }
   for (const [i, c] of board.entries()) {
-    const x = 58 + (i % 20) * 51,
-      y = 58 + Math.floor(i / 20) * 51;
+    const j = viewIndex(i),
+      x = 58 + (j % 20) * 51,
+      y = 58 + Math.floor(j / 20) * 51;
     const ghost = mode == "view" && result.moves[rank]?.cells.includes(i);
     tile(ctx, x, y, 48, ghost ? colour : c, ghost);
     if (result.bad.includes(i)) {
@@ -203,6 +285,8 @@ function analyse() {
   render();
 }
 function render() {
+  standings();
+  $("turnBoard").hidden = ["live", "align"].includes(mode);
   teamUI();
   const edit = mode == "edit",
     cam = ["align", "live"].includes(mode),
@@ -251,14 +335,18 @@ function render() {
         corners
           .map(
             (i) =>
-              `<option value="${i}" ${home == i ? "selected" : ""} ${board[i] ? "disabled" : ""}>${label(i)}</option>`,
+              `<option value="${i}" ${home == i ? "selected" : ""} ${board[i] ? "disabled" : ""}>${viewLabel(i)}</option>`,
           )
           .join("") +
         "</select></p>";
   }
   $("extra").innerHTML = extra;
   const box = $("results"),
-    m = result.moves[rank];
+    selected = result.moves[rank],
+    m = selected && {
+      ...selected,
+      form: normal(selected.cells.map((i) => xy(viewIndex(i)))),
+    };
   box.hidden = cam || edit;
   if (!box.hidden) {
     if (!m)
@@ -272,13 +360,13 @@ function render() {
         "</h2><p>" +
         (result.bad.length
           ? "Switch to Edit cells and check " +
-            result.bad.slice(0, 8).map(label).join(", ") +
+            result.bad.slice(0, 8).map(viewLabel).join(", ") +
             "."
           : "Check the board and selected colour.") +
         "</p>";
     else {
       box.innerHTML = `<div class="row"><b>${rank ? "Alternative " + rank : "Top move"}</b><button style="margin-left:auto" aria-label="Previous move" onclick="cycle(-1)">←</button><button aria-label="Next move" onclick="cycle(1)">→</button></div>
- <div class="move"><canvas id="piece" width="170" height="170"></canvas><div><h3>${m.id} piece</h3><div class="sub">${m.cells.map(label).join(" · ")}</div></div></div>
+ <div class="move"><canvas id="piece" width="170" height="170"></canvas><div><h3>${m.id} piece</h3><div class="sub">${m.cells.map(viewLabel).join(" · ")}</div></div></div>
  <div class="stats"><div><span>${result.moves.length}</span>Legal moves</div><div><span>${21 - result.used.size}</span>Pieces left</div><div><span>${m.block}</span>Corners blocked</div></div>`;
       const w = Math.max(...m.form.map((i) => i % 20)) + 1,
         h = Math.floor(m.form.at(-1) / 20) + 1,
@@ -557,6 +645,7 @@ function readBoard() {
     $("beam").hidden = true;
     if (mode != "align" || pending !== previous) return;
     stack.push(board);
+    if (previous !== photo) turns = 0;
     board = scanned;
     photo = { img: pending.img, points };
     overlay = true;
@@ -588,7 +677,7 @@ function pointer(e, first) {
       $("undo").disabled = false;
     }
     if (a >= 0 && a < 20 && b >= 0 && b < 20) {
-      board[a + b * 20] = brush;
+      board[viewIndex(a + b * 20, 4 - turns)] = brush;
       source = "Manual";
       draw();
     }
@@ -602,7 +691,7 @@ $("grid").onlostpointercapture = () => (drag = -1);
 window.addEventListener("pagehide", stop);
 // Star Draft: shared rack, no contact restrictions, row and column bonuses.
 let game, choice, preview;
-function deal() {
+function deal(index) {
   const pool = [
     "xxx",
     "xx/x",
@@ -615,7 +704,7 @@ function deal() {
     "xxx/.x/.x",
   ];
   return normal(
-    pool[Math.floor(Math.random() * pool.length)]
+    pool[index ?? Math.floor(Math.random() * pool.length)]
       .split("/")
       .flatMap((r, y) => [...r].flatMap((a, x) => (a == "x" ? [[x, y]] : []))),
   );
@@ -631,12 +720,17 @@ function target(i, p) {
     ? ids
     : null;
 }
-function newGame(n = game?.scores.length || players) {
+function newGame(n = game?.scores.length || players, low = game?.low ?? true) {
+  const hands = range(n).map(() => range(9).map((i) => deal(i)));
+  const total = hands[0].reduce((sum, p) => sum + p.length, 0);
+
   game = {
     b: range(100).map(() => 0),
     turn: 0,
-    scores: Array(n).fill(0),
-    rack: [deal(), deal(), deal()],
+    low,
+    hands,
+    scores: Array(n).fill(low ? total : 0),
+    rack: low ? hands[0] : [deal(), deal(), deal()],
     done: false,
   };
   choice = 0;
@@ -645,7 +739,11 @@ function newGame(n = game?.scores.length || players) {
 }
 function gameUI() {
   const { turn, scores, done, rack } = game;
-  $("heading").textContent = "Star Draft";
+  $("heading").textContent = game.low ? "Tile Sprint" : "Star Draft";
+  $("turnBoard").hidden = false;
+  $("standings").hidden = true;
+  $("palette").classList.toggle("hand", game.low);
+
   $("players").hidden = false;
   $("players").value = scores.length;
   $("team").innerHTML =
@@ -664,7 +762,7 @@ function gameUI() {
       .join(" · ") +
     "</p>";
   const winners = scores.flatMap((v, i) =>
-    v === Math.max(...scores) ? [names[i + 1]] : [],
+    v === (game.low ? Math.min : Math.max)(...scores) ? [names[i + 1]] : [],
   );
   $("status").textContent = done
     ? winners.length > 1
@@ -672,9 +770,18 @@ function gameUI() {
       : winners[0] + " wins"
     : names[turn + 1] + " to play";
   $("extra").innerHTML = "";
-  $("message").textContent =
-    "Pass the device after each turn. Choose a tile and tap the top-left of its bounding box. Each square scores 1, stars add 3 and completing a line adds 5. Highest score wins when no tile fits.";
-  $("controls").querySelector("h2").textContent = "Shared tiles";
+  $("extra").innerHTML =
+    '<select aria-label="Scoring mode" onchange="switchRules(this)"><option value="low" ' +
+    (game.low ? "selected" : "") +
+    '>Fewest squares left</option><option value="stars" ' +
+    (!game.low ? "selected" : "") +
+    ">Star Draft</option></select>";
+  $("message").textContent = game.low
+    ? "Each player starts with the same nine tiles. Choose one and tap the top-left of its bounding box. Place anywhere it fits. Blocked players skip automatically. Fewest unplayed squares wins."
+    : "Pass the device after each turn. Choose a tile and tap the top-left of its bounding box. Each square scores 1, stars add 3 and completing a line adds 5. Highest score wins when no tile fits.";
+  $("controls").querySelector("h2").textContent = game.low
+    ? "Your tiles"
+    : "Shared tiles";
   $("palette").style.display = "flex";
   $("palette").innerHTML = rack
     .map(
@@ -695,7 +802,7 @@ function gameUI() {
   );
   $("results").hidden = false;
   $("results").innerHTML =
-    `<div class="row"><button onclick="game.rack[choice]=rotate(game.rack[choice]);preview=null;gameUI()">Rotate</button><button class="primary" onclick="place()" ${preview && !done ? "" : "disabled"}>Place</button><button onclick="newGame()">Restart</button></div>`;
+    `<div class="row"><button ${done ? "disabled" : ""} onclick="game.rack[choice]=rotate(game.rack[choice]);preview=null;gameUI()">Rotate</button><button class="primary" onclick="place()" ${preview && !done ? "" : "disabled"}>Place</button><button onclick="newGame()">Restart</button></div>`;
   gameDraw();
 }
 function gameDraw() {
@@ -705,7 +812,7 @@ function gameDraw() {
       y = 32 + Math.floor(i / 10) * 104,
       g = preview?.includes(i);
     tile(ctx, x, y, 99, g ? game.turn + 1 : game.b[i], g);
-    if (!game.b[i] && star(i)) {
+    if (!game.low && !game.b[i] && star(i)) {
       ctx.fillStyle = "#ffe280";
       ctx.textAlign = "center";
       ctx.font = "52px system-ui";
@@ -727,25 +834,54 @@ function gameTap(x, y) {
     $("message").textContent =
       "This tile won’t fit there. Rotate it or try a different square.";
 }
-function place() {
-  if (!preview || game.done) return;
-  for (const i of preview) {
-    game.b[i] = game.turn + 1;
-    game.scores[game.turn] +=
-      1 +
-      3 * star(i) +
-      5 * range(10).every((j) => game.b[i - (i % 10) + j]) +
-      5 * range(10).every((j) => game.b[(i % 10) + 10 * j]);
+function switchRules(el) {
+  if (
+    game.b.some(Boolean) &&
+    !game.done &&
+    !confirm("Start a new game with different scoring?")
+  ) {
+    gameUI();
+    return;
   }
-  game.rack[choice] = deal();
-  game.turn = (game.turn + 1) % game.scores.length;
-  preview = null;
-  game.done = !game.rack.some((p) =>
+  newGame(game.scores.length, el.value === "low");
+}
+function fits(rack) {
+  return rack.some((p) =>
     range(4).some(() => {
       p = rotate(p);
       return range(100).some((i) => target(i, p));
     }),
   );
+}
+function place() {
+  if (!preview || game.done) return;
+  for (const i of preview) {
+    game.b[i] = game.turn + 1;
+    game.scores[game.turn] += game.low
+      ? -1
+      : 1 +
+        3 * star(i) +
+        5 * range(10).every((j) => game.b[i - (i % 10) + j]) +
+        5 * range(10).every((j) => game.b[(i % 10) + 10 * j]);
+  }
+  preview = null;
+  if (game.low) {
+    game.rack.splice(choice, 1);
+    choice = 0;
+    game.done = true;
+    for (let j = 0; j < game.scores.length; j++) {
+      game.turn = (game.turn + 1) % game.scores.length;
+      game.rack = game.hands[game.turn];
+      if (fits(game.rack)) {
+        game.done = false;
+        break;
+      }
+    }
+  } else {
+    game.rack[choice] = deal();
+    game.turn = (game.turn + 1) % game.scores.length;
+    game.done = !fits(game.rack);
+  }
   gameUI();
 }
 $("play").onclick = () => {
@@ -763,6 +899,7 @@ $("play").onclick = () => {
 };
 $("solver").onclick = () => {
   if (mode != "game") return;
+  $("palette").classList.remove("hand");
   $("solver").className = "active";
   $("play").className = "";
   $("privacy").style.display = "";

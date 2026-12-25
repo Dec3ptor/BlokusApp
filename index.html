@@ -30,6 +30,13 @@
         <div class="row">
           <h1 id="heading">Board solver</h1>
           <small id="status">Demo board</small>
+          <button
+            id="turnBoard"
+            title="Rotate board clockwise"
+            aria-label="Rotate board clockwise"
+          >
+            ↻
+          </button>
         </div>
         <div id="frame">
           <canvas
@@ -79,11 +86,17 @@
           <p id="message" role="status"></p>
         </article>
         <article id="results" aria-live="polite"></article>
+        <article id="standings" hidden></article>
         <div id="privacy">Photos are processed on this device.</div>
       </aside>
     </main>
     <dialog id="guide">
       <h2>How to scan</h2>
+      <p>
+        Tap ↻ for a quarter turn. Coordinates follow the view. Align new photos
+        in their original orientation. Lowest remaining square count wins,
+        including ties. Each colour starts with 89 squares.
+      </p>
       <p>
         Choose your colour, then centre the whole board inside the camera view.
         Use even lighting and keep hands clear.
