@@ -29,7 +29,6 @@
   let g,
     n,
     starts,
-    bridges,
     near,
     diagonal,
     catalog,
@@ -56,14 +55,6 @@
     // Clockwise from top left. Two players start diagonally opposite.
     const corners = [0, n - 1, n * n - 1, n * (n - 1)];
     starts = size === 2 ? [corners[0], corners[2]] : corners.slice(0, size);
-    bridges = new Set();
-    for (const x of [2, n - 3])
-      for (const y of [n / 2 - 1, n / 2]) {
-        bridges.add(y * n + x);
-        bridges.add(x * n + y);
-      }
-    for (const x of [n / 2 - 1, n / 2])
-      for (const y of [n / 2 - 1, n / 2]) bridges.add(x + y * n);
     const neighbours = (ds) =>
       range(n * n).map((i) =>
         ds
@@ -93,13 +84,9 @@
     return b.map((val, i) => {
       if (val || starts.some((s, k) => s === i && k !== c && !b[s])) return -1;
       if (first) return i === starts[c] ? 1 : 0;
-      let link = false;
-      for (const j of near[i])
-        if (b[j] === c + 1) {
-          if (!bridges.has(i) && !bridges.has(j)) return -1;
-          link = true;
-        }
-      return link || diagonal[i].some((j) => b[j] === c + 1) ? 1 : 0;
+      // An edge anywhere on the piece vetoes even a valid diagonal elsewhere.
+      if (near[i].some((j) => b[j] === c + 1)) return -1;
+      return diagonal[i].some((j) => b[j] === c + 1) ? 1 : 0;
     });
   }
   function possible(b, c, hand) {
@@ -166,6 +153,7 @@
     for (let k = 0; k < g.seats.length; k++) {
       legalMoves = possible(g.b, g.active, g.hands[g.active]);
       if (legalMoves.length) break;
+      g.hint = null;
       g.active = (g.active + 1) % g.seats.length;
     }
     g.done = !legalMoves.length;
@@ -279,8 +267,7 @@
     g.b.forEach((c, i) => {
       const j = screen(i);
       const cls = [
-        bridges.has(i) ? "ring" : "",
-        targets.has(j) ? "dot" : "",
+        targets.has(j) ? "target" : "",
         preview?.cells.includes(i)
           ? preview.blocked
             ? "ghost blocked"
@@ -319,7 +306,7 @@
         renderMatch();
       } else
         $("instruction").textContent =
-          "Tap a marked dot or rotate the piece to see other fits.";
+          "Tap a highlighted square or rotate the piece.";
     };
   }
   function miniature(p) {
@@ -386,7 +373,7 @@
           ? "Check the striped placement, then tap Place piece."
           : !g.b.includes(c + 1)
             ? "Choose a piece and tap your coloured corner to preview it."
-            : "Choose a piece, then tap a white dot. Rings allow edge contact.";
+            : "Tap a highlighted square. Your pieces can only touch at corners.";
     if (active) {
       $("advise").textContent = g.hint
         ? "Show hint again"
@@ -396,7 +383,7 @@
       $("instruction").classList.toggle("warning", !!preview?.blocked);
       if (preview && !preview.blocked)
         $("instruction").textContent =
-          "Ready to place. Tap another dot to move the piece.";
+          "Ready to place. Tap another highlight to move the piece.";
 
       $("pieceCount").textContent = g.hands[c].length + " / " + tiles.length;
       $("tray").innerHTML = g.hands[c]
@@ -425,7 +412,7 @@
         $("instruction").textContent = legalMoves.some(
           (m) => m.id === piece && m.v === form,
         )
-          ? "Blocked here. Tap a white dot or turn the piece again."
+          ? "Blocked here. Tap a highlight or turn the piece again."
           : "No fit this way. Rotate or flip to try again.";
       else if (!legalMoves.some((m) => m.id === piece && m.v === form))
         $("instruction").textContent =
