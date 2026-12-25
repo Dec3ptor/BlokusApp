@@ -337,7 +337,7 @@ function render() {
     ? "Edit board"
     : cam
       ? live
-        ? "Scan board"
+        ? "Live solver"
         : "Align grid"
       : "Board solver";
   $("status").textContent = cam ? (live ? "Camera" : "20 × 20") : source;
@@ -363,8 +363,9 @@ function render() {
         : "";
   palette();
   let extra = "";
-  if (cam)
-    extra = `<div class="row"><button class="primary" onclick="${live ? "capture()" : "readBoard()"}">${live ? "Capture" : "Analyse board"}</button><button onclick="cancelCamera()">Cancel</button></div>`;
+  if (mode === "align")
+    extra =
+      '<div class="row"><button class="primary" onclick="readBoard()">Analyse board</button><button onclick="cancelCamera()">Cancel</button></div>';
   else if (edit)
     extra =
       '<button class="primary" onclick="finish()">Analyse changes</button>';
@@ -462,26 +463,6 @@ $("undo").onclick = () => {
   }
 };
 $("example").onclick = demo;
-// Unit square to four image corners, in clockwise order.
-function projector([[a, b], [c, d], [e, f], [g, h]]) {
-  const u = c - e,
-    v = g - e,
-    s = d - f,
-    t = h - f,
-    x = a - c + e - g,
-    y = b - d + f - h;
-  const k = (x * t - v * y) / (u * t - v * s),
-    l = (u * y - x * s) / (u * t - v * s);
-  return (i, j) => {
-    i /= 20;
-    j /= 20;
-    const z = 1 + k * i + l * j;
-    return [
-      (a + (c - a + k * c) * i + (g - a + l * g) * j) / z,
-      (b + (d - b + k * d) * i + (h - b + l * h) * j) / z,
-    ];
-  };
-}
 const video = $("video"),
   frame = document.createElement("canvas"),
   fg = frame.getContext("2d", { willReadFrequently: true });
@@ -491,6 +472,7 @@ let points,
   pending,
   request = 0;
 function stop() {
+  visionFeed.end();
   request++;
   stream?.getTracks().forEach((t) => t.stop());
   video.srcObject = null;
@@ -500,7 +482,7 @@ function cancelCamera() {
   stop();
   mode = "view";
   if (photo) points = photo.points;
-  render();
+  analyse();
 }
 function defaultPoints(m) {
   return [
@@ -513,6 +495,7 @@ function defaultPoints(m) {
 $("scan").onclick = async () => {
   restoreTrial();
   render();
+  if (stream) stop();
   const ticket = ++request;
   try {
     $("message").textContent = "Waiting for camera access…";
@@ -532,6 +515,7 @@ $("scan").onclick = async () => {
     await video.play();
     if (ticket != request) return;
     mode = "live";
+    visionFeed.start();
     $("heading").scrollIntoView({ block: "start" });
     points = defaultPoints(75);
     render();
@@ -600,9 +584,8 @@ function cameraDraw() {
     if (z)
       fg.drawImage(video, (w - z) / 2, (h - z) / 2, z, z, 0, 0, 1100, 1100);
     ctx.drawImage(frame, 0, 0);
-    requestAnimationFrame(() => {
-      if (mode == "live") cameraDraw();
-    });
+    visionFeed.draw(path);
+    return;
   } else ctx.drawImage(show ? photo.img : pending.img, 0, 0);
   const P = projector(points);
   function path(ps, stroke, width, fill) {
@@ -618,7 +601,7 @@ function cameraDraw() {
     ctx.stroke();
   }
   path(points, "#c2fa65", 4);
-  if (!live && !show)
+  if (!show)
     for (let i = 1; i < 20; i++) {
       path([P(i, 0), P(i, 20)], "#c2fa6580", 2);
       path([P(0, i), P(20, i)], "#c2fa6580", 2);
@@ -644,24 +627,6 @@ function cameraDraw() {
     }
   }
 }
-function classify(r, g, b) {
-  const v = Math.max(r, g, b),
-    d = v - Math.min(r, g, b);
-  if (v < 36 || d < 23 || d / v < 0.29) return 0;
-  const hue =
-    (((v == r ? (g - b) / d : v == g ? 2 + (b - r) / d : 4 + (r - g) / d) + 6) %
-      6) *
-    60;
-  return hue < 31 || hue > 315
-    ? 3
-    : hue < 76
-      ? 2
-      : hue < 171
-        ? 4
-        : hue < 275
-          ? 1
-          : 0;
-}
 function readBoard() {
   if (
     points.some(([x, y], i) => {
@@ -676,19 +641,11 @@ function readBoard() {
   }
   fg.clearRect(0, 0, 1100, 1100);
   fg.drawImage(pending.img, 0, 0);
-  const pixels = fg.getImageData(0, 0, 1100, 1100).data,
-    P = projector(points);
-  const scanned = range(400).map((i) => {
-    const [x, y] = xy(i),
-      votes = [0, 0, 0, 0, 0];
-    for (let j = 0; j < 5; j++)
-      for (let k = 0; k < 5; k++) {
-        const [u, v] = P(x + 0.24 + j * 0.13, y + 0.24 + k * 0.13),
-          n = (Math.floor(v) * 1100 + Math.floor(u)) * 4;
-        votes[classify(pixels[n], pixels[n + 1], pixels[n + 2])]++;
-      }
-    return votes.indexOf(Math.max(...votes));
-  });
+  const scanned = sampleGrid(
+    fg.getImageData(0, 0, 1100, 1100).data,
+    1100,
+    points,
+  );
   $("beam").hidden = false;
   const previous = pending;
   setTimeout(() => {
@@ -739,6 +696,9 @@ $("grid").onpointermove = (e) => {
   if ($("grid").hasPointerCapture(e.pointerId)) pointer(e, false);
 };
 $("grid").onlostpointercapture = () => (drag = -1);
-window.addEventListener("pagehide", stop);
+window.addEventListener("pagehide", () => {
+  if (mode === "live") cancelCamera();
+  else stop();
+});
 
 demo();

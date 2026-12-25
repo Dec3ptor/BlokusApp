@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <title>Corner Lens | Blokus solver</title>
-    <link rel="stylesheet" href="style.css?v=9" />
+    <link rel="stylesheet" href="style.css?v=11" />
   </head>
   <body>
     <header>
@@ -62,6 +62,23 @@
         </div>
       </section>
       <aside>
+        <article id="livePanel" hidden>
+          <div id="livePalette" class="row"></div>
+          <div class="row liveOptions">
+            <label
+              ><input type="checkbox" id="showLattice" checked /> Grid</label
+            ><label id="liveHome" hidden
+              >Start
+              <select id="liveCorner"></select
+            ></label>
+          </div>
+          <div id="liveReport"></div>
+          <div class="row liveActions">
+            <button id="freeze" class="primary" disabled>Freeze</button
+            ><button onclick="capture()">Capture</button
+            ><button onclick="cancelCamera()">Close</button>
+          </div>
+        </article>
         <article id="controls">
           <div class="row">
             <h2>Your colour</h2>
@@ -84,7 +101,7 @@
           <div id="palette" class="row"></div>
           <div id="inputs">
             <button class="primary" id="scan" data-icon="camera">
-              Scan board
+              Live scan
             </button>
             <button id="upload" data-icon="image">Upload photo</button
             ><input type="file" id="file" hidden accept="image/*" />
@@ -141,8 +158,7 @@
       <h2>Play Crosslinks</h2>
       <p>
         Each player starts with 21 different pieces covering 89 squares. Connect
-        your pieces at corners only. Fewest
-        squares left wins.
+        your pieces at corners only. Fewest squares left wins.
       </p>
       <label
         >Players<select id="count">
@@ -167,10 +183,10 @@
         Different colours can touch along edges or corners.
       </p>
       <p>
-        Select a piece and tap a highlighted square to preview it. Rotate (R) or flip (F)
-        to adjust the preview in place. If it turns red, try another orientation
-        or tap a highlighted square. Tap Place piece to confirm. Dimmed pieces have no
-        legal placement.
+        Select a piece and tap a highlighted square to preview it. Rotate (R) or
+        flip (F) to adjust the preview in place. If it turns red, try another
+        orientation or tap a highlighted square. Tap Place piece to confirm.
+        Dimmed pieces have no legal placement.
       </p>
       <p>
         Best next move uses one of your three hints. Reviewing the same hint
@@ -194,8 +210,11 @@
         Use even lighting and keep hands clear.
       </p>
       <p>
-        Capture the board. Drag the four dots to the corners of the playing
-        grid, inside the rim. Check that the lines match, then analyse.
+        Live scan finds the 20 × 20 grid and highlights your suggested move.
+        Keep the whole board in view with the edges roughly parallel to your
+        screen. Check that the grid lines match. Freeze keeps the current
+        reading for review and rotation. If tracking struggles, tap Capture and
+        drag the four handles to the corners inside the rim.
       </p>
       <p>
         Switch between the photo and grid to check colours. Use Edit cells to
@@ -216,7 +235,9 @@
     </dialog>
     <video id="video" playsinline muted hidden></video>
     <script src="engine.js"></script>
-    <script src="app.js?v=5"></script>
+    <script src="vision.js?v=11"></script>
+    <script src="app.js?v=11"></script>
+    <script src="live.js?v=11"></script>
     <script src="match.js?v=10"></script>
   </body>
 </html>
