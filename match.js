@@ -53,12 +53,9 @@
   function build() {
     const size = g.seats.length;
     n = [0, 0, 14, 16, 18][size];
-    starts =
-      size === 2
-        ? [n + 1, n * n - n - 2]
-        : size === 3
-          ? [n + 1, 2 * n - 2, n * (n - 2) + n / 2]
-          : [n + 1, 2 * n - 2, n * n - n - 2, n * (n - 2) + 1];
+    // Clockwise from top left. Two players start diagonally opposite.
+    const corners = [0, n - 1, n * n - 1, n * (n - 1)];
+    starts = size === 2 ? [corners[0], corners[2]] : corners.slice(0, size);
     bridges = new Set();
     for (const x of [2, n - 3])
       for (const y of [n / 2 - 1, n / 2]) {
@@ -176,6 +173,11 @@
       const m = legalMoves[0];
       piece = m.id;
       form = m.v;
+      // Recalculate a saved opening hint from an older layout at no cost.
+      if (g.hint && !legalMoves.some(m => m.id === g.hint.id &&
+          String(m.cells) === String(g.hint.cells))) {
+        g.hint = chooseAI("Hard");
+      }
       if (g.hint) selectMove(g.hint);
     }
     save();
@@ -267,7 +269,12 @@
     if (!g.done && human())
       for (const m of legalMoves)
         if (m.id === piece && m.v === form)
-          targets.set(Math.min(...m.cells.map(screen)), m);
+          targets.set(
+            g.b.includes(g.active + 1)
+              ? Math.min(...m.cells.map(screen))
+              : screen(starts[g.active]),
+            m,
+          );
     const cells = [];
     g.b.forEach((c, i) => {
       const j = screen(i);
@@ -378,7 +385,7 @@
         : preview
           ? "Check the striped placement, then tap Place piece."
           : !g.b.includes(c + 1)
-            ? "Choose a piece and tap a dot to cover your coloured start."
+            ? "Choose a piece and tap your coloured corner to preview it."
             : "Choose a piece, then tap a white dot. Rings allow edge contact.";
     if (active) {
       $("advise").textContent = g.hint
