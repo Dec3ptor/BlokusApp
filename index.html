@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <title>Corner Lens | Blokus solver</title>
-    <link rel="stylesheet" href="style.css?v=5" />
+    <link rel="stylesheet" href="style.css?v=6" />
   </head>
   <body>
     <header>
@@ -114,7 +114,7 @@
       <aside>
         <article id="hand">
           <div class="row">
-            <h2>Your pieces</h2>
+            <h2>Pieces <span id="pieceCount"></span></h2>
             <button id="twist">Rotate</button><button id="mirror">Flip</button>
           </div>
           <div id="tray"></div>
@@ -131,8 +131,9 @@
     <dialog id="setup">
       <h2>Play Crosslinks</h2>
       <p>
-        An original corner-placement game. Connect your pieces diagonally or use
-        a ring to join along an edge. Fewest squares left wins.
+        Each player starts with 21 different pieces covering 89 squares. Connect
+        your pieces diagonally or use a ring to join along an edge. Fewest
+        squares left wins.
       </p>
       <label
         >Players<select id="count">
@@ -205,6 +206,6 @@
     <video id="video" playsinline muted hidden></video>
     <script src="engine.js"></script>
     <script src="app.js?v=5"></script>
-    <script src="match.js"></script>
+    <script src="match.js?v=6"></script>
   </body>
 </html>

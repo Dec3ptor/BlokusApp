@@ -1,20 +1,10 @@
 // Crosslinks. The physical board analyser and this match have separate state.
 (() => {
-  const pieces = [
-    "xxxx/..xx",
-    "x.x/xxx/.x",
-    "xxx/x/x",
-    "xx/.xx/..x",
-    "xxx/.x/.x",
-    "xxxx",
-    "xx/xx",
-    "xx/x/x",
-    "xxx",
-    "x/xx",
-    "xx",
-    "x",
-  ];
-  const shapes = pieces.map((s) =>
+  // Share the complete set of free polyominoes with the analyser.
+  const pieces = Object.values(shapes).sort(
+    (a, b) => b.split("x").length - a.split("x").length,
+  );
+  const tiles = pieces.map((s) =>
     s
       .split("/")
       .flatMap((row, y) =>
@@ -30,7 +20,7 @@
       .map(([x, y]) => [x - l, y - t])
       .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
   }
-  const variants = shapes.map((p) => {
+  const variants = tiles.map((p) => {
     const dict = new Map();
     for (let i = 0; i < 4; i++, p = turn(p))
       for (let f of [p, flip(p)]) dict.set(String(norm(f)), norm(f));
@@ -50,7 +40,7 @@
     timer,
     rotation = 0,
     playing = false;
-  const key = "corner-lens-crosslinks-1";
+  const key = "corner-lens-crosslinks-2";
   const save = () => {
     try {
       localStorage.setItem(key, JSON.stringify(g));
@@ -59,10 +49,10 @@
   const who = (i) => names[i + 1],
     seat = () => g.seats[g.active],
     human = () => seat() === "Human";
-  const left = (i) => g.hands[i].reduce((s, p) => s + shapes[p].length, 0);
+  const left = (i) => g.hands[i].reduce((s, p) => s + tiles[p].length, 0);
   function build() {
     const size = g.seats.length;
-    n = [0, 0, 10, 12, 14][size];
+    n = [0, 0, 14, 16, 18][size];
     starts =
       size === 2
         ? [n + 1, n * n - n - 2]
@@ -274,7 +264,7 @@
       h = Math.max(...a.map((k) => k[1])) + 1;
     return (
       '<svg viewBox="' +
-      [(w - 4) / 2, (h - 4) / 2, 4, 4].join(" ") +
+      [(w - 5) / 2, (h - 5) / 2, 5, 5].join(" ") +
       '">' +
       a
         .map(
@@ -338,6 +328,7 @@
         : "Best next move · " + g.hints[c];
       $("advise").disabled = !g.hint && !g.hints[c];
       $("commitMove").disabled = !preview;
+      $("pieceCount").textContent = g.hands[c].length + " / " + tiles.length;
       $("tray").innerHTML = g.hands[c]
         .map((id) => {
           const m = legalMoves.find((m) => m.id === id);
@@ -347,7 +338,7 @@
             '" aria-label="Piece ' +
             (id + 1) +
             ", " +
-            shapes[id].length +
+            tiles[id].length +
             ' squares" ' +
             (!m ? "disabled" : "") +
             ' class="' +
@@ -463,7 +454,7 @@
     g = {
       seats,
       active: 0,
-      hands: seats.map(() => range(shapes.length)),
+      hands: seats.map(() => range(tiles.length)),
       hints: seats.map(() => 3),
       hint: null,
     };

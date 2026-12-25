@@ -514,17 +514,18 @@ section {
 }
 #tray {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 6px;
   margin-top: 16px;
 }
 #tray button {
-  padding: 4px;
+  padding: 1px;
+  border-radius: 8px;
   min-width: 0;
 }
 #tray svg {
   width: 100%;
-  height: 54px;
+  height: 42px;
 }
 #tray .picked {
   border-color: var(--seat);
@@ -587,5 +588,22 @@ section {
   }
   #match small {
     padding: 5px 8px;
+  }
+}
+
+#pieceCount {
+  color: #b5becc;
+  font-size: 13px;
+  font-weight: 500;
+}
+#tray {
+  gap: 4px;
+}
+@media (max-width: 370px) {
+  #tray {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  #hand .row {
+    gap: 4px;
   }
 }
