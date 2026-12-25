@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Corner Lens | Blokus solver</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <nav>
+        <strong
+          ><svg width="34" height="34" viewBox="0 0 34 34" fill="#c2fa65">
+            <rect width="15" height="15" rx="4" />
+            <rect y="18" width="15" height="15" rx="4" />
+            <rect x="18" y="18" width="15" height="15" rx="4" />
+            <circle cx="25" cy="8" r="6" /></svg
+          >Corner Lens</strong
+        >
+        <button id="solver" class="active" data-icon="focus">Solver</button
+        ><button id="play" data-icon="play">Play</button
+        ><button id="help" aria-label="Help" data-icon="help"></button>
+      </nav>
+    </header>
+    <main>
+      <section>
+        <div class="row">
+          <h1 id="heading">Board solver</h1>
+          <small id="status">Demo board</small>
+        </div>
+        <div id="frame">
+          <canvas
+            id="grid"
+            width="1100"
+            height="1100"
+            aria-label="Board preview"
+          ></canvas>
+          <div id="beam" hidden></div>
+        </div>
+        <div class="row" id="tools">
+          <button id="edit" data-icon="edit">Edit cells</button
+          ><button id="undo" data-icon="undo">Undo</button
+          ><button id="reset" data-icon="trash">Clear</button
+          ><button id="example">Demo</button>
+        </div>
+      </section>
+      <aside>
+        <article id="controls">
+          <h2>Your colour</h2>
+          <div id="palette" class="row"></div>
+          <div id="inputs">
+            <button class="primary" id="scan" data-icon="camera">
+              Scan board
+            </button>
+            <button id="upload" data-icon="image">Upload photo</button
+            ><input type="file" id="file" hidden accept="image/*" />
+          </div>
+          <div id="extra"></div>
+          <p id="message" role="status"></p>
+        </article>
+        <article id="results" aria-live="polite"></article>
+        <div id="privacy">Photos are processed on this device.</div>
+      </aside>
+    </main>
+    <dialog id="guide">
+      <h2>How to scan</h2>
+      <p>
+        Choose your colour, then centre the whole board inside the camera view.
+        Use even lighting and keep hands clear.
+      </p>
+      <p>
+        Capture the board. Drag the four dots to the corners of the playing
+        grid, inside the rim. Check that the lines match, then analyse.
+      </p>
+      <p>
+        Switch between the photo and grid to check colours. Use Edit cells to
+        fix errors. Marked cells may be disconnected, repeated or invalid
+        pieces. Clear starts a manual position.
+      </p>
+      <p>
+        Moves are estimates for standard four-colour Blokus. The solver weighs
+        coverage, reach, free corners and blocking, then checks future mobility
+        for up to 24 candidates. Opponent replies are unknown.
+      </p>
+      <button class="primary" onclick="guide.close()">Got it</button>
+    </dialog>
+    <video id="video" playsinline muted hidden></video>
+    <script src="engine.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
