@@ -1,14 +1,32 @@
 // Only one frame is in flight. Return geometry before doing a new move search.
-importScripts("vision.js?v=11", "engine.js");
+importScripts("vision.js?v=12", "engine.js", "pieces.js?v=12");
 let prior = null,
   last = "",
   cached = "",
   analysis;
 onmessage = ({
-  data: { buffer, n, colour, home, players, shared, owner, config },
+  data: {
+    buffer,
+    n,
+    colour,
+    home,
+    players,
+    shared,
+    owner,
+    config,
+    looseMode,
+    target,
+  },
 }) => {
   const pixels = new Uint8ClampedArray(buffer);
-  const q = locate(pixels, n, prior);
+  if (looseMode) {
+    prior = null;
+    last = "";
+    const { seen, found } = scanLoose(pixels, n, colour, target);
+    postMessage({ config, state: "pieces", seen, found });
+    return;
+  }
+  const q = locate(pixels, n, prior) || paleBoard(pixels, n);
   prior = q;
   if (!q) {
     last = "";

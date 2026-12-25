@@ -759,3 +759,40 @@ section {
     margin-top: 9px;
   }
 }
+#lensTabs {
+  padding: 4px;
+  background: #10131a;
+  border-radius: 13px;
+  margin-bottom: 10px;
+  gap: 4px;
+}
+#lensTabs button {
+  flex: 1;
+  border: none;
+  min-height: 38px;
+  background: transparent;
+  color: #aeb7c7;
+}
+#lensTabs button[aria-pressed="true"] {
+  background: #2e3940;
+  color: #c2fa65;
+}
+#liveReport .finder {
+  margin: 10px 0;
+  gap: 12px;
+}
+.finder svg {
+  width: 60px;
+  height: 60px;
+  background: #10131a;
+  padding: 6px;
+  border-radius: 10px;
+}
+.finder .sub {
+  max-width: 235px;
+}
+@media (max-width: 760px) {
+  .tracking #frame {
+    max-width: min(100%, max(220px, calc(100dvh - 432px)));
+  }
+}

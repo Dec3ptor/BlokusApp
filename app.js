@@ -581,6 +581,10 @@ function cameraDraw() {
     const w = video.videoWidth,
       h = video.videoHeight,
       z = Math.min(w, h);
+    if (z && visionFeed.isLoose()) {
+      visionFeed.draw(path);
+      return;
+    }
     if (z)
       fg.drawImage(video, (w - z) / 2, (h - z) / 2, z, z, 0, 0, 1100, 1100);
     ctx.drawImage(frame, 0, 0);

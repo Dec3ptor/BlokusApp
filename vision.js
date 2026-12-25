@@ -222,3 +222,94 @@ function sampleGrid(data, n, q) {
     return votes.indexOf(Math.max(...votes));
   });
 }
+// Faint white boards can lose their grid under glare. Fit four rim lines
+// to a large pale surface, ignoring protrusions and coloured corner pieces.
+function paleBoard(data, n) {
+  const xMin = new Int32Array(n).fill(n),
+    xMax = new Int32Array(n).fill(-1);
+  const yMin = xMin.slice(),
+    yMax = xMax.slice();
+  let count = 0;
+  for (let j = 0; j < n * n; j++) {
+    const r = data[4 * j],
+      g = data[4 * j + 1],
+      b = data[4 * j + 2];
+    if (Math.min(r, g, b) < 149 || Math.max(r, g, b) - Math.min(r, g, b) > 32)
+      continue;
+    count++;
+    const x = j % n,
+      y = Math.floor(j / n);
+    xMin[y] = Math.min(xMin[y], x);
+    xMax[y] = x;
+    yMin[x] = Math.min(yMin[x], y);
+    yMax[x] = y;
+  }
+  if (count < n * n * 0.08) return null;
+  function fit(lo, hi, side) {
+    const ps = [];
+    for (let i = 0; i < n; i++) {
+      if (hi[i] - lo[i] < n * 0.26) continue;
+      if (side[i] > 0 && side[i] < n - 1) ps.push([i, side[i]]);
+    }
+    if (ps.length < n * 0.27) return null;
+    let best = 0,
+      line;
+    const step = Math.max(1, Math.floor(ps.length / 22));
+    for (let i = 0; i < ps.length; i += step)
+      for (let j = i + step; j < ps.length; j += step) {
+        const m = (ps[i][1] - ps[j][1]) / (ps[i][0] - ps[j][0]);
+        if (Math.abs(m) > 0.55) continue;
+        const b = ps[i][1] - m * ps[i][0];
+        let score = 0;
+        for (const p of ps)
+          if (Math.abs(p[1] - m * p[0] - b) < n * 0.009) score++;
+        if (score > best) {
+          best = score;
+          line = [m, b];
+        }
+      }
+    if (best < n * 0.24) return null;
+    const [m, b] = line;
+    let x = 0,
+      y = 0,
+      xx = 0,
+      xy = 0,
+      num = 0;
+    for (const [u, v] of ps)
+      if (Math.abs(v - m * u - b) < n * 0.009) {
+        x += u;
+        y += v;
+        xx += u * u;
+        xy += u * v;
+        num++;
+      }
+    const s = (num * xy - x * y) / (num * xx - x * x);
+    return [s, (y - s * x) / num];
+  }
+  const l = fit(xMin, xMax, xMin),
+    r = fit(xMin, xMax, xMax),
+    t = fit(yMin, yMax, yMin),
+    b = fit(yMin, yMax, yMax);
+  if (!l || !r || !t || !b) return null;
+  function cross([m, a], [k, b]) {
+    const x = (a + m * b) / (1 - m * k);
+    return [x, k * x + b];
+  }
+  const q = [cross(l, t), cross(r, t), cross(r, b), cross(l, b)];
+  if (q.some((p) => p.some((x) => x < 0 || x >= n))) return null;
+  const len = q.map(([x, y], i) =>
+    Math.hypot(x - q[(i + 1) % 4][0], y - q[(i + 1) % 4][1]),
+  );
+  if (Math.min(...len) < 0.4 * n || Math.max(...len) > Math.min(...len) * 1.45)
+    return null;
+  const P = projector(q);
+  const inset = [
+    P(0.18, 0.18),
+    P(19.82, 0.18),
+    P(19.82, 19.63),
+    P(0.18, 19.63),
+  ];
+  // A plain sheet of paper is not enough evidence for a board.
+  const cells = sampleGrid(data, n, inset);
+  return [0, 19, 380, 399].some((i) => cells[i]) ? inset : null;
+}

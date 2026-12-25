@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <title>Corner Lens | Blokus solver</title>
-    <link rel="stylesheet" href="style.css?v=11" />
+    <link rel="stylesheet" href="style.css?v=12" />
   </head>
   <body>
     <header>
@@ -63,8 +63,12 @@
       </section>
       <aside>
         <article id="livePanel" hidden>
+          <div id="lensTabs" class="row">
+            <button id="boardMode" aria-pressed="true">Board</button
+            ><button id="looseMode" aria-pressed="false">Loose pieces</button>
+          </div>
           <div id="livePalette" class="row"></div>
-          <div class="row liveOptions">
+          <div class="row liveOptions" id="liveOptions">
             <label
               ><input type="checkbox" id="showLattice" checked /> Grid</label
             ><label id="liveHome" hidden
@@ -75,7 +79,7 @@
           <div id="liveReport"></div>
           <div class="row liveActions">
             <button id="freeze" class="primary" disabled>Freeze</button
-            ><button onclick="capture()">Capture</button
+            ><button id="captureFrame" onclick="capture()">Capture</button
             ><button onclick="cancelCamera()">Close</button>
           </div>
         </article>
@@ -200,6 +204,17 @@
     <dialog id="guide">
       <h2>How to scan</h2>
       <p>
+        Once the board is live, tap Loose pieces and point at your remaining
+        tiles. The green outline marks the recommended piece. Lay tiles flat,
+        spaced apart, with the recessed squares facing up. Keep the board and
+        bags out of the shot.
+      </p>
+      <p>
+        Squares left comes from the last board reading. In view estimates
+        visible squares of your colour. Overlaps and reflections can affect the
+        count.
+      </p>
+      <p>
         Use Left or Right for a quarter turn. My corner puts your colour at the
         lower left. Coordinates follow the view. Align new photos in their
         original orientation. Lowest remaining square count wins, including
@@ -235,9 +250,9 @@
     </dialog>
     <video id="video" playsinline muted hidden></video>
     <script src="engine.js"></script>
-    <script src="vision.js?v=11"></script>
-    <script src="app.js?v=11"></script>
-    <script src="live.js?v=11"></script>
+    <script src="vision.js?v=12"></script>
+    <script src="app.js?v=12"></script>
+    <script src="live.js?v=12"></script>
     <script src="match.js?v=10"></script>
   </body>
 </html>

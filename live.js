@@ -15,7 +15,207 @@ const visionFeed = (() => {
     lastSeen = 0,
     lastText = "",
     shown = false;
-  const config = () => [colour, home, players, shared, owner].join("-");
+  const pieceSize = 960;
+  const tray = document.createElement("canvas");
+  tray.width = tray.height = pieceSize;
+  const tc = tray.getContext("2d", { willReadFrequently: true });
+  let looseMode = false,
+    locked = null,
+    goal = null,
+    history = [],
+    generation = 0,
+    paused = false;
+  function chooseGoal() {
+    goal = null;
+    if (!locked) return;
+    const start = locked[home]
+      ? (corners.find((i) => !locked[i]) ?? home)
+      : home;
+    const r = solve(locked, colour, start, players, shared, owner);
+    if (!r.bad.length)
+      goal = {
+        move: r.moves[0],
+        left: 89 - locked.filter((v) => v === colour).length,
+      };
+  }
+  function changeLens(value) {
+    looseMode = value;
+    generation++;
+    paused = false;
+    history = [];
+    data = null;
+    lastText = "";
+    next = 0;
+    $("boardMode").setAttribute("aria-pressed", !value);
+    $("looseMode").setAttribute("aria-pressed", value);
+    $("heading").textContent = value ? "Piece finder" : "Live solver";
+    $("liveOptions").hidden = value;
+    $("captureFrame").hidden = value;
+    $("freeze").textContent = "Freeze";
+    $("freeze").disabled = true;
+    if (value) {
+      chooseGoal();
+      reportPieces(null);
+    } else clear();
+  }
+  $("looseMode").onclick = () => {
+    if (!looseMode) changeLens(true);
+  };
+  $("boardMode").onclick = () => {
+    if (looseMode) changeLens(false);
+  };
+  function reportPieces(d) {
+    const m = goal?.move;
+    const found = d?.found;
+    const size = paused ? d?.rawSeen : d?.seen;
+    const id = m?.id;
+    const icon = m
+      ? '<svg viewBox="' +
+        [
+          (1 + Math.max(...m.form.map((i) => i % 20)) - 5) / 2,
+          (1 + Math.floor(m.form.at(-1) / 20) - 5) / 2,
+          5,
+          5,
+        ].join(" ") +
+        '" aria-label="Target ' +
+        id +
+        '">' +
+        m.form
+          .map(
+            (i) =>
+              '<rect x="' +
+              (i % 20) +
+              '" y="' +
+              Math.floor(i / 20) +
+              '" width=".94" height=".94" rx=".12" fill="' +
+              colours[colour] +
+              '"/>',
+          )
+          .join("") +
+        "</svg>"
+      : "";
+    const text = !goal
+      ? "Scan the board for a recommendation."
+      : !m
+        ? "No legal moves on the scanned board."
+        : found
+          ? "Pick up the outlined piece."
+          : "Spread pieces apart, flat and face up.";
+    $("status").textContent = paused
+      ? "Frozen"
+      : found
+        ? "Piece found"
+        : m
+          ? "Looking for " + id
+          : "Counting";
+    $("status").classList.toggle("locked", !!found);
+    $("freeze").disabled = !d;
+    $("liveReport").innerHTML =
+      '<div class="row finder">' +
+      icon +
+      "<div><h2>" +
+      names[colour] +
+      (id ? " · " + id + " piece" : "") +
+      '</h2><div class="sub">' +
+      text +
+      '</div></div></div><div class="stats"><div><span>' +
+      (size == null ? "…" : size > 89 ? "Check" : size) +
+      "</span>Visible squares ≈</div><div><span>" +
+      (goal?.left ?? "–") +
+      "</span>Squares left</div><div><span>" +
+      (m ? goal.left - m.cells.length : "–") +
+      "</span>After move</div></div>";
+  }
+  function drawPieces(path, now) {
+    const w = video.videoWidth,
+      h = video.videoHeight,
+      s = 1100 / Math.max(w, h);
+    const x = (1100 - w * s) / 2,
+      y = (1100 - h * s) / 2;
+    if (paused) ctx.drawImage(snapshot, 0, 0);
+    else {
+      ctx.fillStyle = "#10131a";
+      ctx.fillRect(0, 0, 1100, 1100);
+      ctx.drawImage(video, x, y, w * s, h * s);
+      if (worker && !busy && now >= next) {
+        next = now + 120;
+        tc.fillStyle = "#10131a";
+        tc.fillRect(0, 0, pieceSize, pieceSize);
+        const k = pieceSize / 1100;
+        tc.drawImage(video, x * k, y * k, w * s * k, h * s * k);
+        sent.getContext("2d").drawImage(tray, 0, 0, 1100, 1100);
+        const { buffer } = tc.getImageData(0, 0, pieceSize, pieceSize).data;
+        busy = true;
+        worker.postMessage(
+          {
+            buffer,
+            n: pieceSize,
+            config: config(),
+            colour,
+            looseMode: true,
+            target: goal?.move?.id,
+          },
+          [buffer],
+        );
+      }
+    }
+    if (data?.found && (paused || now - lastSeen < 1000)) {
+      const { cells, pitch, theta } = data.found;
+      const scale = 1100 / pieceSize,
+        cos = Math.cos(theta),
+        sin = Math.sin(theta);
+      for (const { x, y } of cells) {
+        const box = [
+          [-1, -1],
+          [1, -1],
+          [1, 1],
+          [-1, 1],
+        ].map(([a, b]) => [
+          (x + (a * cos - b * sin) * pitch * 0.48) * scale,
+          (y + (a * sin + b * cos) * pitch * 0.48) * scale,
+        ]);
+        path(box, "#10131a", 8);
+        path(box, "#c2fa65", 5, "#bcff6952");
+      }
+      const cx = (cells.reduce((v, p) => v + p.x, 0) / cells.length) * scale;
+      const top =
+        Math.min(...cells.map((p) => p.y)) * scale - pitch * scale * 0.8;
+      const bottom =
+        Math.max(...cells.map((p) => p.y)) * scale + pitch * scale * 0.8;
+      const sign = top < 120 ? -1 : 1;
+      const tip = sign > 0 ? top : bottom;
+      ctx.save();
+      ctx.translate(cx, tip);
+      ctx.scale(1, sign);
+      path(
+        [
+          [-23, -32],
+          [23, -32],
+          [0, 0],
+        ],
+        "#10131a",
+        5,
+        "#c2fa65",
+      );
+      ctx.restore();
+      const label = goal.move.id + " · " + cells.length + " sq";
+      ctx.fillStyle = "#c2fa65";
+      ctx.beginPath();
+      const lx = Math.max(116, Math.min(984, cx)),
+        ly = tip - sign * 65;
+      ctx.roundRect(lx - 110, ly - 32, 220, 64, 16);
+      ctx.fill();
+      ctx.fillStyle = "#10131a";
+      ctx.font = "bold 36px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText(label, lx, ly + 12);
+    }
+    tick = requestAnimationFrame(() => {
+      if (mode === "live") cameraDraw();
+    });
+  }
+  const config = () =>
+    [colour, home, players, shared, owner, generation].join("-");
   const prompts = {
     search:
       "Fit the entire grid in view. Hold the phone parallel to the board.",
@@ -34,6 +234,7 @@ const visionFeed = (() => {
     const ready = d.state === "ready",
       m = d.move;
     $("freeze").disabled = !ready;
+    if (ready) locked = d.board;
     if (ready) snapshot.getContext("2d").drawImage(sent, 0, 0);
     const key = JSON.stringify([d.state, d.board, d.config]);
     if (lastText === key) return;
@@ -106,6 +307,8 @@ const visionFeed = (() => {
     update({ state: "search" });
   }
   function fail() {
+    if (looseMode) changeLens(false);
+    $("looseMode").disabled = true;
     worker?.terminate();
     worker = null;
     busy = false;
@@ -128,6 +331,10 @@ const visionFeed = (() => {
   function start() {
     end();
     shown = true;
+    $("looseMode").disabled = false;
+    locked =
+      source !== "Demo board" && !result.bad.length ? board.slice() : null;
+    changeLens(false);
     next = 0;
     lastSeen = 0;
     $("solverView").classList.add("tracking");
@@ -149,10 +356,23 @@ const visionFeed = (() => {
       .join("");
     clear();
     try {
-      worker = new Worker("live-worker.js?v=11");
+      worker = new Worker("live-worker.js?v=12");
       worker.onmessage = ({ data: d }) => {
         if (!d.busy) busy = false;
         if (d.config !== config() || mode !== "live") return;
+        if (looseMode) {
+          if (paused) return;
+          data = d;
+          lastSeen = performance.now();
+          snapshot.getContext("2d").drawImage(sent, 0, 0);
+          d.rawSeen = d.seen;
+          history.push(d.seen);
+          if (history.length > 3) history.shift();
+          if (history.length === 3)
+            d.seen = history.slice().sort((a, b) => a - b)[1];
+          reportPieces(d);
+          return;
+        }
         update(d);
       };
       worker.onerror = fail;
@@ -162,6 +382,7 @@ const visionFeed = (() => {
   }
   function draw(path) {
     const now = performance.now();
+    if (looseMode) return drawPieces(path, now);
     if (worker && !busy && now >= next) {
       next = now + 90;
       sample.drawImage(frame, 0, 0, n, n);
@@ -227,13 +448,21 @@ const visionFeed = (() => {
     home = corners[colour - 1];
     for (const button of $("livePalette").children)
       button.setAttribute("aria-pressed", +button.value === colour);
-    clear();
+    if (looseMode) changeLens(true);
+    else clear();
   };
   $("liveCorner").onchange = (e) => {
     home = +e.target.value;
     clear();
   };
   $("freeze").onclick = () => {
+    if (looseMode) {
+      paused = !paused;
+      generation++;
+      $("freeze").textContent = paused ? "Resume" : "Freeze";
+      reportPieces(data);
+      return;
+    }
     if (data?.state !== "ready") return;
     const img = document.createElement("canvas");
     img.width = img.height = 1100;
@@ -249,5 +478,5 @@ const visionFeed = (() => {
     stop();
     finish();
   };
-  return { start, end, draw };
+  return { start, end, draw, isLoose: () => looseMode };
 })();
