@@ -7,7 +7,7 @@
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
     <title>Corner Lens | Blokus solver</title>
-    <link rel="stylesheet" href="style.css?v=12" />
+    <link rel="stylesheet" href="style.css?v=13" />
   </head>
   <body>
     <header>
@@ -64,7 +64,8 @@
       <aside>
         <article id="livePanel" hidden>
           <div id="lensTabs" class="row">
-            <button id="boardMode" aria-pressed="true">Board</button
+            <button id="autoMode" aria-pressed="true">Auto</button
+            ><button id="boardMode" aria-pressed="false">Board</button
             ><button id="looseMode" aria-pressed="false">Loose pieces</button>
           </div>
           <div id="livePalette" class="row"></div>
@@ -204,10 +205,11 @@
     <dialog id="guide">
       <h2>How to scan</h2>
       <p>
-        Once the board is live, tap Loose pieces and point at your remaining
-        tiles. The green outline marks the recommended piece. Lay tiles flat,
-        spaced apart, with the recessed squares facing up. Keep the board and
-        bags out of the shot.
+        Auto keeps the camera open. Centre the entire board, wait for Live, then
+        pan to your remaining tiles. Pan back to update the board. Select Board
+        or Loose pieces to lock a view. The green outline marks the recommended
+        piece. Lay tiles flat, spaced apart, with the recessed squares facing
+        up. Keep the board and bags out of the shot.
       </p>
       <p>
         Squares left comes from the last board reading. In view estimates
@@ -252,7 +254,7 @@
     <script src="engine.js"></script>
     <script src="vision.js?v=12"></script>
     <script src="app.js?v=12"></script>
-    <script src="live.js?v=12"></script>
+    <script src="live.js?v=13"></script>
     <script src="match.js?v=10"></script>
   </body>
 </html>

@@ -19,6 +19,11 @@ const visionFeed = (() => {
   const tray = document.createElement("canvas");
   tray.width = tray.height = pieceSize;
   const tc = tray.getContext("2d", { willReadFrequently: true });
+  let automatic = true,
+    misses = 0,
+    confirmations = 0,
+    lastGrid = "",
+    cachedGoal = null;
   let looseMode = false,
     locked = null,
     goal = null,
@@ -28,6 +33,14 @@ const visionFeed = (() => {
   function chooseGoal() {
     goal = null;
     if (!locked) return;
+    if (
+      cachedGoal &&
+      cachedGoal.colour === colour &&
+      cachedGoal.home === home
+    ) {
+      goal = cachedGoal;
+      return;
+    }
     const start = locked[home]
       ? (corners.find((i) => !locked[i]) ?? home)
       : home;
@@ -40,14 +53,18 @@ const visionFeed = (() => {
   }
   function changeLens(value) {
     looseMode = value;
+    misses = 0;
+    confirmations = 0;
+    lastGrid = "";
+    $("autoMode").setAttribute("aria-pressed", automatic);
     generation++;
     paused = false;
     history = [];
     data = null;
     lastText = "";
     next = 0;
-    $("boardMode").setAttribute("aria-pressed", !value);
-    $("looseMode").setAttribute("aria-pressed", value);
+    $("boardMode").setAttribute("aria-pressed", !automatic && !value);
+    $("looseMode").setAttribute("aria-pressed", !automatic && value);
     $("heading").textContent = value ? "Piece finder" : "Live solver";
     $("liveOptions").hidden = value;
     $("captureFrame").hidden = value;
@@ -58,12 +75,62 @@ const visionFeed = (() => {
       reportPieces(null);
     } else clear();
   }
-  $("looseMode").onclick = () => {
-    if (!looseMode) changeLens(true);
-  };
-  $("boardMode").onclick = () => {
-    if (looseMode) changeLens(false);
-  };
+  function setMode(auto, loose) {
+    if (auto === automatic && loose === looseMode) return;
+    automatic = auto;
+    changeLens(loose);
+  }
+  $("autoMode").onclick = () => setMode(true, looseMode);
+  $("boardMode").onclick = () => setMode(false, false);
+  $("looseMode").onclick = () => setMode(false, true);
+
+  // Both analysers share a single MediaStream. Keep the camera framing
+  // fixed in Auto and map the square grid coordinates into the full frame.
+  function videoRect() {
+    const w = video.videoWidth,
+      h = video.videoHeight;
+    const s = 1100 / Math.max(1, w, h);
+    return [(1100 - w * s) / 2, (1100 - h * s) / 2, w * s, h * s];
+  }
+  function trayBuffer() {
+    const k = pieceSize / 1100;
+    tc.fillStyle = "#10131a";
+    tc.fillRect(0, 0, pieceSize, pieceSize);
+    tc.drawImage(video, ...videoRect().map((v) => v * k));
+    return tc.getImageData(0, 0, pieceSize, pieceSize).data.buffer;
+  }
+  function gridBuffer() {
+    const w = video.videoWidth,
+      h = video.videoHeight,
+      z = Math.min(w, h);
+    sample.drawImage(video, (w - z) / 2, (h - z) / 2, z, z, 0, 0, n, n);
+    return sample.getImageData(0, 0, n, n).data.buffer;
+  }
+  function checkScene(d) {
+    if (!automatic) return false;
+    if (looseMode) {
+      if (d.state === "gridCandidate") {
+        // Require consecutive matching positions before replacing a recommendation.
+        if (d.signature === lastGrid) changeLens(false);
+        else {
+          lastGrid = d.signature;
+          data = null;
+          $("freeze").disabled = true;
+          $("status").textContent = "Checking grid";
+        }
+        return true;
+      }
+      lastGrid = "";
+    } else {
+      misses = d.state === "search" ? misses + 1 : 0;
+      confirmations = d.evidence ? confirmations + 1 : 0;
+      if (confirmations >= 2) {
+        changeLens(true);
+        return true;
+      }
+    }
+    return false;
+  }
   function reportPieces(d) {
     const m = goal?.move;
     const found = d?.found;
@@ -139,12 +206,9 @@ const visionFeed = (() => {
       ctx.drawImage(video, x, y, w * s, h * s);
       if (worker && !busy && now >= next) {
         next = now + 120;
-        tc.fillStyle = "#10131a";
-        tc.fillRect(0, 0, pieceSize, pieceSize);
-        const k = pieceSize / 1100;
-        tc.drawImage(video, x * k, y * k, w * s * k, h * s * k);
+        const buffer = trayBuffer();
         sent.getContext("2d").drawImage(tray, 0, 0, 1100, 1100);
-        const { buffer } = tc.getImageData(0, 0, pieceSize, pieceSize).data;
+        const boardProbe = automatic ? gridBuffer() : null;
         busy = true;
         worker.postMessage(
           {
@@ -153,9 +217,10 @@ const visionFeed = (() => {
             config: config(),
             colour,
             looseMode: true,
+            boardProbe,
             target: goal?.move?.id,
           },
-          [buffer],
+          boardProbe ? [buffer, boardProbe] : [buffer],
         );
       }
     }
@@ -234,7 +299,10 @@ const visionFeed = (() => {
     const ready = d.state === "ready",
       m = d.move;
     $("freeze").disabled = !ready;
-    if (ready) locked = d.board;
+    if (ready) {
+      locked = d.board;
+      cachedGoal = { colour, home, move: d.move, left: d.left[colour - 1] };
+    }
     if (ready) snapshot.getContext("2d").drawImage(sent, 0, 0);
     const key = JSON.stringify([d.state, d.board, d.config]);
     if (lastText === key) return;
@@ -308,6 +376,7 @@ const visionFeed = (() => {
   }
   function fail() {
     if (looseMode) changeLens(false);
+    $("autoMode").disabled = true;
     $("looseMode").disabled = true;
     worker?.terminate();
     worker = null;
@@ -331,6 +400,9 @@ const visionFeed = (() => {
   function start() {
     end();
     shown = true;
+    automatic = true;
+    cachedGoal = null;
+    $("autoMode").disabled = false;
     $("looseMode").disabled = false;
     locked =
       source !== "Demo board" && !result.bad.length ? board.slice() : null;
@@ -356,12 +428,12 @@ const visionFeed = (() => {
       .join("");
     clear();
     try {
-      worker = new Worker("live-worker.js?v=12");
+      worker = new Worker("live-worker.js?v=13");
       worker.onmessage = ({ data: d }) => {
         if (!d.busy) busy = false;
         if (d.config !== config() || mode !== "live") return;
+        if (paused || checkScene(d)) return;
         if (looseMode) {
-          if (paused) return;
           data = d;
           lastSeen = performance.now();
           snapshot.getContext("2d").drawImage(sent, 0, 0);
@@ -388,13 +460,36 @@ const visionFeed = (() => {
       sample.drawImage(frame, 0, 0, n, n);
       const { buffer } = sample.getImageData(0, 0, n, n).data;
       sent.getContext("2d").drawImage(frame, 0, 0);
+      const piecesProbe = automatic && misses >= 2 ? trayBuffer() : null;
       busy = true;
       worker.postMessage(
-        { buffer, n, colour, home, players, shared, owner, config: config() },
-        [buffer],
+        {
+          buffer,
+          n,
+          colour,
+          home,
+          players,
+          shared,
+          owner,
+          config: config(),
+          piecesProbe,
+          pieceSize,
+          target: cachedGoal?.colour === colour ? cachedGoal.move?.id : null,
+        },
+        piecesProbe ? [buffer, piecesProbe] : [buffer],
       );
     }
     if (data?.points && now - lastSeen > 800) clear();
+    ctx.save();
+    if (automatic) {
+      const [x, y, w, h] = videoRect(),
+        side = Math.min(w, h);
+      ctx.fillStyle = "#10131a";
+      ctx.fillRect(0, 0, 1100, 1100);
+      ctx.drawImage(video, x, y, w, h);
+      ctx.translate((1100 - side) / 2, (1100 - side) / 2);
+      ctx.scale(side / 1100, side / 1100);
+    }
     if (!data?.points) {
       points = defaultPoints(75);
       ctx.save();
@@ -437,6 +532,7 @@ const visionFeed = (() => {
         }
       }
     }
+    ctx.restore();
     tick = requestAnimationFrame(() => {
       if (mode === "live") cameraDraw();
     });
@@ -448,12 +544,11 @@ const visionFeed = (() => {
     home = corners[colour - 1];
     for (const button of $("livePalette").children)
       button.setAttribute("aria-pressed", +button.value === colour);
-    if (looseMode) changeLens(true);
-    else clear();
+    changeLens(looseMode);
   };
   $("liveCorner").onchange = (e) => {
     home = +e.target.value;
-    clear();
+    changeLens(false);
   };
   $("freeze").onclick = () => {
     if (looseMode) {
