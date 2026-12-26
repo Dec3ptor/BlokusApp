@@ -63,6 +63,7 @@ onmessage = ({
     owner,
     config,
     automatic,
+    raw,
     looseMode,
     boardProbe,
     piecesProbe,
@@ -128,6 +129,10 @@ onmessage = ({
   if (key !== last) {
     last = key;
     postMessage({ config, points, state: "verify" });
+    return;
+  }
+  if (raw) {
+    postMessage({ config, points, state: "board", board: b });
     return;
   }
   if (key !== cached) {

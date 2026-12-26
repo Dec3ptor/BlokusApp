@@ -105,7 +105,9 @@ function viewLabel(i) {
   return label(viewIndex(i));
 }
 let trial = null,
-  detail = false;
+  detail = false,
+  referee = null; // Set by power-live.js. Drives this view during Power Play.
+const redraw = () => render();
 function rotateView(n) {
   turns = (turns + n + 4) % 4;
   render();
@@ -222,6 +224,7 @@ function draw() {
       ctx.fillText("!", x + 24, y + 32);
     }
   }
+  if (referee?.on && mode === "view") referee.paintGrid();
 }
 function palette() {
   const edit = mode == "edit";
@@ -287,6 +290,7 @@ function teamUI() {
           "</p>";
 }
 function analyse() {
+  if (referee?.on) return referee.review();
   restoreTrial();
   detail = false;
   if (owner === shared) owner = shared === 1 ? 2 : 1;
@@ -426,6 +430,7 @@ function render() {
         );
     }
   }
+  if (referee?.on) referee.render();
   draw();
 }
 function cycle(d) {

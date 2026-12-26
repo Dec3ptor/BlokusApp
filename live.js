@@ -32,6 +32,10 @@ const visionFeed = (() => {
     paused = false;
   function chooseGoal() {
     goal = null;
+    if (referee?.on) {
+      goal = referee.goal();
+      return;
+    }
     if (!locked) return;
     if (
       cachedGoal &&
@@ -164,9 +168,13 @@ const visionFeed = (() => {
     const text = !goal
       ? "Scan the board for a recommendation."
       : !m
-        ? "No legal moves on the scanned board."
+        ? referee?.on
+          ? "Play any piece, then pan back to the board."
+          : "No legal moves on the scanned board."
         : found
-          ? "Pick up the outlined piece."
+          ? referee?.on
+            ? "You must play the outlined piece."
+            : "Pick up the outlined piece."
           : "Spread pieces apart, flat and face up.";
     $("status").textContent = paused
       ? "Frozen"
@@ -240,7 +248,13 @@ const visionFeed = (() => {
           (y + (a * sin + b * cos) * pitch * 0.48) * scale,
         ]);
         path(box, "#10131a", 8);
-        path(box, "#c2fa65", 5, "#bcff6952");
+        if (referee?.on) {
+          ctx.shadowColor = colours[colour];
+          ctx.shadowBlur = 24 + 14 * Math.sin(now / 180);
+          path(box, "white", 9);
+          path(box, colours[colour], 6, colours[colour] + "66");
+          ctx.shadowBlur = 0;
+        } else path(box, "#c2fa65", 5, "#bcff6952");
       }
       const cx = (cells.reduce((v, p) => v + p.x, 0) / cells.length) * scale;
       const top =
@@ -280,7 +294,7 @@ const visionFeed = (() => {
     });
   }
   const config = () =>
-    [colour, home, players, shared, owner, generation].join("-");
+    [colour, home, players, shared, owner, generation, !!referee?.on].join("-");
   const prompts = {
     search:
       "Fit the entire grid in view. Hold the phone parallel to the board.",
@@ -290,12 +304,26 @@ const visionFeed = (() => {
       "Check for glare or hands. Use Capture to correct the marked cells.",
     error: "Live tracking unavailable. Use Capture to align the grid manually.",
   };
+  // In Power Play the referee judges each settled reading.
+  function follow(d) {
+    const steady = d.state === "board";
+    const text = steady ? referee.look(d.board) : prompts[d.state];
+    $("status").textContent =
+      { board: "● Live", verify: "Reading grid", error: "Manual" }[d.state] ||
+      "Searching";
+    $("status").classList.toggle("locked", steady);
+    $("liveHome").hidden = true;
+    if (lastText === text) return;
+    lastText = text;
+    $("liveReport").innerHTML = "<p>" + text + "</p>";
+  }
   function update(d) {
     data = d;
     if (d.points) {
       points = d.points;
       lastSeen = performance.now();
     }
+    if (referee?.on) return follow(d);
     const ready = d.state === "ready",
       m = d.move;
     $("freeze").disabled = !ready;
@@ -405,7 +433,9 @@ const visionFeed = (() => {
     $("autoMode").disabled = false;
     $("looseMode").disabled = false;
     locked =
-      source !== "Demo board" && !result.bad.length ? board.slice() : null;
+      source !== "Demo board" && !result.bad.length && !referee?.on
+        ? board.slice()
+        : null;
     changeLens(false);
     next = 0;
     lastSeen = 0;
@@ -428,7 +458,7 @@ const visionFeed = (() => {
       .join("");
     clear();
     try {
-      worker = new Worker("live-worker.js?v=14");
+      worker = new Worker("live-worker.js?v=15");
       worker.onmessage = ({ data: d }) => {
         if (!d.busy) busy = false;
         if (d.config !== config() || mode !== "live") return;
@@ -473,9 +503,14 @@ const visionFeed = (() => {
           owner,
           config: config(),
           automatic,
+          raw: !!referee?.on,
           piecesProbe,
           pieceSize,
-          target: cachedGoal?.colour === colour ? cachedGoal.move?.id : null,
+          target: referee?.on
+            ? referee.goal().move?.id
+            : cachedGoal?.colour === colour
+              ? cachedGoal.move?.id
+              : null,
         },
         piecesProbe ? [buffer, piecesProbe] : [buffer],
       );
@@ -532,6 +567,7 @@ const visionFeed = (() => {
           ctx.restore();
         }
       }
+      if (referee?.on) referee.paint(P, now);
     }
     ctx.restore();
     tick = requestAnimationFrame(() => {
@@ -574,5 +610,9 @@ const visionFeed = (() => {
     stop();
     finish();
   };
-  return { start, end, draw, isLoose: () => looseMode };
+  // The turn or its forced piece changed while the camera was open.
+  function refresh() {
+    if (mode === "live" && looseMode) changeLens(true);
+  }
+  return { start, end, draw, refresh, isLoose: () => looseMode };
 })();

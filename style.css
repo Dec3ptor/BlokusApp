@@ -803,3 +803,268 @@ section {
 #lensTabs #looseMode {
   flex: 1.5;
 }
+
+/* Power Play */
+#powerTab.active {
+  color: #c2fa65;
+  background: #242d20;
+}
+.powered #hintBar,
+.powered #detail,
+.powered #results,
+.powered #standings,
+.powered #livePalette,
+.powered #freeze,
+.powered #undo,
+.powered #reset,
+.powered #example,
+.powered #team,
+.powered #controls > .row,
+.powered:not(.editing) #palette {
+  display: none !important;
+}
+#powerBar {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #10131ad9;
+  min-height: 46px;
+}
+#powerBar strong {
+  font-size: 15px;
+  letter-spacing: 0;
+}
+#powerBar i,
+#powerPanel .scoreRow i {
+  width: 17px;
+  height: 17px;
+  border-radius: 5px;
+}
+#powerBar .slot {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+.slot svg {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+span.slot {
+  border: 1px dashed #4a5060;
+  border-radius: 12px;
+}
+.slot.idle svg {
+  opacity: 0.45;
+}
+#powerToast {
+  position: absolute;
+  inset: 8px 8px auto;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: #10131aeb;
+  border: 1px solid #c2fa6580;
+  font-size: 14px;
+  line-height: 1.4;
+  z-index: 1;
+}
+#powerItems {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 14px 0 6px;
+}
+#powerItems .slot {
+  min-height: 68px;
+  padding: 8px 10px;
+  justify-content: flex-start;
+  text-align: left;
+}
+#powerItems .slot span {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: #c8ccd6;
+}
+#powerItems b {
+  display: block;
+  color: white;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+#powerItems p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.demand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #3a2434;
+  font-weight: 600;
+}
+.demand svg {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+#powerPanel .last {
+  font-size: 13px;
+  margin-top: 10px;
+}
+.held {
+  display: flex;
+  gap: 5px;
+  margin-left: auto;
+}
+.held svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+}
+.held .wait {
+  opacity: 0.4;
+}
+#powerPanel .scoreRow strong {
+  margin-left: 6px;
+  min-width: 32px;
+  justify-content: flex-end;
+}
+.powerActions {
+  margin-top: 14px;
+  gap: 6px;
+}
+.powerActions button {
+  flex: 1;
+  padding: 0 4px;
+  font-size: 13px;
+}
+#powerSetup label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+#powerSetup select {
+  margin-left: auto;
+  width: 48%;
+}
+#powerPick,
+#powerRules {
+  max-height: 92dvh;
+  width: 430px;
+}
+#powerCancel,
+#pickBack {
+  background: transparent;
+  border: 0;
+  margin-top: 4px;
+}
+#pickBody button {
+  width: auto;
+  margin: 0;
+}
+.pickTitle svg {
+  width: 30px;
+  height: 30px;
+}
+#pickBody .targets {
+  margin: 14px 0;
+  gap: 6px;
+}
+#pickBody .targets button {
+  flex: 1;
+  padding: 0 6px;
+  gap: 6px;
+}
+.targets i {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+}
+.targets svg {
+  width: 17px;
+  height: 17px;
+}
+#pickBody [aria-pressed="true"] {
+  border-color: var(--chip, white);
+  background: #343943;
+  box-shadow: inset 0 0 0 1px var(--chip, white);
+}
+.pieces {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+#pickBody .pieces button {
+  flex-direction: column;
+  gap: 0;
+  padding: 3px 0 5px;
+  font-size: 13px;
+}
+.pieces svg {
+  width: 40px;
+  height: 40px;
+}
+#freezeMap {
+  display: block;
+  width: min(100%, 48dvh);
+  margin: auto;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.loot {
+  display: flex;
+  gap: 8px;
+}
+#pickBody .loot button {
+  flex: 1;
+  min-height: 60px;
+}
+.loot svg {
+  width: 26px;
+  height: 26px;
+}
+#powerLegend div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+#powerLegend svg {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+#powerLegend span {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #acb3c2;
+}
+#powerLegend strong {
+  display: block;
+  font-size: 15px;
+  letter-spacing: 0;
+  color: white;
+}
+@media (max-width: 365px) {
+  nav strong {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 760px) {
+  .powered.tracking #frame {
+    max-width: min(100%, max(290px, calc(100dvh - 330px)));
+  }
+  .powered #liveReport {
+    min-height: 44px;
+  }
+}
