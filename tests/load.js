@@ -3,13 +3,13 @@ const fs = require("fs"),
   path = require("path"),
   vm = require("vm");
 const root = path.join(__dirname, "..");
-const code = ["engine.js", "power.js"]
+const code = ["engine.js", "rules.js", "power.js"]
   .map((f) => fs.readFileSync(path.join(root, f), "utf8"))
   .join("\n");
 module.exports = vm.runInThisContext(
   "(() => {" +
     code +
-    "\nreturn { power, corners, edges, gates, inventory, names, placements, legal };})()",
+    "\nreturn { power, modes, defineMode, corners, edges, gates, inventory, names, placements, legal };})()",
 );
 module.exports.random = (seed) => () => {
   seed = (seed + 0x6d2b79f5) | 0;

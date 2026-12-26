@@ -106,7 +106,7 @@ function viewLabel(i) {
 }
 let trial = null,
   detail = false,
-  referee = null; // Set by power-live.js. Drives this view during Power Play.
+  referee = null; // Set by table.js. Takes over this view during a table match.
 const redraw = () => render();
 function rotateView(n) {
   turns = (turns + n + 4) % 4;
@@ -193,6 +193,7 @@ function standings() {
       : "");
 }
 function draw() {
+  if (referee?.on && mode === "view") return referee.paintFlat();
   if (["align", "live"].includes(mode) || (overlay && mode == "view")) {
     ctx.save();
     if (mode === "view") {
@@ -224,7 +225,6 @@ function draw() {
       ctx.fillText("!", x + 24, y + 32);
     }
   }
-  if (referee?.on && mode === "view") referee.paintGrid();
 }
 function palette() {
   const edit = mode == "edit";
@@ -302,6 +302,10 @@ function analyse() {
   render();
 }
 function render() {
+  if (referee?.on) {
+    referee.render();
+    return draw();
+  }
   standings();
   $("rotateBar").hidden = ["live", "align"].includes(mode);
   $("hintBar").hidden = mode !== "view" || !result.moves.length;
@@ -430,7 +434,6 @@ function render() {
         );
     }
   }
-  if (referee?.on) referee.render();
   draw();
 }
 function cycle(d) {

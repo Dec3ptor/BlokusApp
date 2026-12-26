@@ -2,7 +2,22 @@
 
 Independent camera assistant for the standard 20 × 20 four-colour Blokus board. Unaffiliated with Mattel.
 
-Serve this directory over HTTPS (or localhost for development). Power Play is a referee for a match on the physical board. Players cover floating icons to collect abilities, and the camera checks each move. Rules are in `power.js`, the camera referee in `power-live.js`. Run the rules tests with `node --test tests/*.test.js` and the balance simulator with `node tools/simulate-power.js 400`.
+Serve this directory over HTTPS (or localhost for development). ## Table matches
+
+The Power tab runs a match on the physical board, on one phone or one phone each. The camera checks every move.
+
+| File | Job |
+| --- | --- |
+| `rules.js` | Shared Blokus match rules and camera readings. `defineMode()` lists the hooks. |
+| `power.js`, `power-ui.js` | Power Play: its rules, and what it adds to the screen |
+| `room.js` | Seats, saving, undo, phone connections, reconnecting and host handover |
+| `table.js` | The full-screen game |
+
+To add a mode, call `defineMode()` in a new file, optionally add `screens.<id>`, and load both in `index.html` next to the Power Play files. Rooms, reconnection, the camera, undo and scoring need no changes. Match state must be plain JSON. With more than one mode, the start screen shows a picker.
+
+Phones find each other through the public PeerJS broker and then connect directly. Only match state is sent, never camera frames. To use your own broker, set `window.TABLE_BROKER` to PeerJS options before `room.js` loads.
+
+Run the tests with `node --test tests/*.test.js` and the Power Play balance simulator with `node tools/simulate-power.js 400`.
 
 Camera frames stay in the browser. Align the four handles with the corners of the playable grid, excluding the rim. Check the detected cells before following a suggestion.
 

@@ -136,6 +136,7 @@ const visionFeed = (() => {
     return false;
   }
   function reportPieces(d) {
+    if (referee?.on) return referee.track("pieces", d?.found);
     const m = goal?.move;
     const found = d?.found;
     const size = paused ? d?.rawSeen : d?.seen;
@@ -168,13 +169,9 @@ const visionFeed = (() => {
     const text = !goal
       ? "Scan the board for a recommendation."
       : !m
-        ? referee?.on
-          ? "Play any piece, then pan back to the board."
-          : "No legal moves on the scanned board."
+        ? "No legal moves on the scanned board."
         : found
-          ? referee?.on
-            ? "You must play the outlined piece."
-            : "Pick up the outlined piece."
+          ? "Pick up the outlined piece."
           : "Spread pieces apart, flat and face up.";
     $("status").textContent = paused
       ? "Frozen"
@@ -226,6 +223,7 @@ const visionFeed = (() => {
             colour,
             looseMode: true,
             boardProbe,
+            known: referee?.on ? board : null,
             target: goal?.move?.id,
           },
           boardProbe ? [buffer, boardProbe] : [buffer],
@@ -304,26 +302,13 @@ const visionFeed = (() => {
       "Check for glare or hands. Use Capture to correct the marked cells.",
     error: "Live tracking unavailable. Use Capture to align the grid manually.",
   };
-  // In Power Play the referee judges each settled reading.
-  function follow(d) {
-    const steady = d.state === "board";
-    const text = steady ? referee.look(d.board) : prompts[d.state];
-    $("status").textContent =
-      { board: "● Live", verify: "Reading grid", error: "Manual" }[d.state] ||
-      "Searching";
-    $("status").classList.toggle("locked", steady);
-    $("liveHome").hidden = true;
-    if (lastText === text) return;
-    lastText = text;
-    $("liveReport").innerHTML = "<p>" + text + "</p>";
-  }
   function update(d) {
     data = d;
     if (d.points) {
       points = d.points;
       lastSeen = performance.now();
     }
-    if (referee?.on) return follow(d);
+    if (referee?.on) return referee.track(d.state, d.board);
     const ready = d.state === "ready",
       m = d.move;
     $("freeze").disabled = !ready;
@@ -458,7 +443,7 @@ const visionFeed = (() => {
       .join("");
     clear();
     try {
-      worker = new Worker("live-worker.js?v=15");
+      worker = new Worker("live-worker.js?v=16");
       worker.onmessage = ({ data: d }) => {
         if (!d.busy) busy = false;
         if (d.config !== config() || mode !== "live") return;
@@ -503,7 +488,7 @@ const visionFeed = (() => {
           owner,
           config: config(),
           automatic,
-          raw: !!referee?.on,
+          known: referee?.on ? board : null,
           piecesProbe,
           pieceSize,
           target: referee?.on
@@ -612,7 +597,7 @@ const visionFeed = (() => {
   };
   // The turn or its forced piece changed while the camera was open.
   function refresh() {
-    if (mode === "live" && looseMode) changeLens(true);
+    if (mode === "live" && looseMode) changeLens(!!referee.goal().move);
   }
   return { start, end, draw, refresh, isLoose: () => looseMode };
 })();

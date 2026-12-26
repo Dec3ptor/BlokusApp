@@ -49,8 +49,6 @@
             aria-label="Board preview"
           ></canvas>
           <div id="beam" hidden></div>
-          <div id="powerToast" role="status" hidden></div>
-          <div id="powerBar" hidden></div>
         </div>
         <div id="hintBar" class="row">
           <button id="hint" class="primary">Best next piece</button
@@ -61,8 +59,7 @@
           <button id="edit" data-icon="edit">Edit cells</button
           ><button id="undo" data-icon="undo">Undo</button
           ><button id="reset" data-icon="trash">Clear</button
-          ><button id="example">Demo</button
-          ><button id="discard" hidden>Discard</button>
+          ><button id="example">Demo</button>
         </div>
       </section>
       <aside>
@@ -88,7 +85,6 @@
             ><button onclick="cancelCamera()">Close</button>
           </div>
         </article>
-        <article id="powerPanel" hidden></article>
         <article id="controls">
           <div class="row">
             <h2>Your colour</h2>
@@ -207,61 +203,6 @@
         Got it
       </button>
     </dialog>
-    <dialog id="powerSetup">
-      <h2>Power Play</h2>
-      <p>
-        Play Blokus on your real board. The camera referees. Cover a floating
-        icon to collect it, then use it on a rival on a later turn.
-      </p>
-      <label
-        >Players<select id="powerPlayers">
-          <option value="4">4</option>
-          <option value="3">3, Green is shared</option>
-          <option value="2">2, two colours each</option>
-        </select></label
-      >
-      <label
-        >Power-ups on the board<select id="powerCount">
-          <option>4</option>
-          <option selected>6</option>
-          <option>8</option>
-        </select></label
-      >
-      <p>Start with an empty board. Blue goes first, then Yellow, Red, Green.</p>
-      <button class="primary" id="powerBegin">Start match</button
-      ><button id="powerCancel">Cancel</button>
-    </dialog>
-    <dialog id="powerPick">
-      <div id="pickBody"></div>
-      <button class="primary" id="pickGo"></button
-      ><button id="pickBack">Back</button>
-    </dialog>
-    <dialog id="powerRules">
-      <h2>How Power Play works</h2>
-      <p>
-        Every original rule still applies, and the fewest squares left still
-        wins. Cover an icon with your piece to collect it.
-      </p>
-      <div id="powerLegend"></div>
-      <p>
-        Hold up to two abilities and use one per turn, before you place. A new
-        ability is ready on your next turn. A replacement icon appears one round
-        after each pickup. An attack can never leave a rival without a move.
-      </p>
-      <p>
-        Tap Live scan and keep the whole board in view. Place a piece, move your
-        hand away and hold still until the turn changes. If a piece is forced,
-        point the camera at your loose pieces to find it. You can view the board
-        from any side after the first piece.
-      </p>
-      <p>
-        No camera? Tap Edit cells, paint the new piece and analyse the changes.
-        Undo turn takes back the last move or ability.
-      </p>
-      <button class="primary" onclick="this.parentElement.close()">
-        Got it
-      </button>
-    </dialog>
     <dialog id="guide">
       <h2>How to scan</h2>
       <p>
@@ -310,13 +251,24 @@
       </p>
       <button class="primary" onclick="guide.close()">Got it</button>
     </dialog>
+    <div id="game" hidden>
+      <div id="gTop"></div>
+      <div id="gStage"></div>
+      <div id="gBanner" role="status" hidden></div>
+      <div id="gPanel"></div>
+      <div id="gScreen"></div>
+      <dialog id="gSheet"><div id="gSheetBody"></div></dialog>
+    </div>
     <video id="video" playsinline muted hidden></video>
     <script src="engine.js"></script>
+    <script src="rules.js?v=1"></script>
     <script src="power.js?v=1"></script>
     <script src="vision.js?v=12"></script>
     <script src="app.js?v=13"></script>
     <script src="live.js?v=15"></script>
     <script src="match.js?v=11"></script>
-    <script src="power-live.js?v=1"></script>
+    <script src="room.js?v=1"></script>
+    <script src="power-ui.js?v=1"></script>
+    <script src="table.js?v=1"></script>
   </body>
 </html>

@@ -589,8 +589,7 @@
   $("playTab").onclick = () => {
     if (!playing) switchTab(true);
   };
-  $("help").onclick = () =>
-    $(playing ? "rules" : referee?.on ? "powerRules" : "guide").showModal();
+  $("help").onclick = () => $(playing ? "rules" : "guide").showModal();
   try {
     g = JSON.parse(localStorage.getItem(key));
     if (g) build();
