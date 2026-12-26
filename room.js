@@ -96,8 +96,10 @@ const room = (() => {
   function publish() {
     core.rev++;
     save();
+    if (core.started) matchLog.begin(core.id, core.modeId, core.g);
+    const tape = core.g.done ? matchLog.tape : null;
     for (const [token, { conn }] of guests)
-      send(conn, { t: "state", v: VERSION, epoch, state: stateFor(token), core: { ...core, past: [] } });
+      send(conn, { t: "state", v: VERSION, epoch, state: stateFor(token), core: { ...core, past: [] }, tape });
     tell();
   }
   function send(conn, data) {
@@ -112,20 +114,30 @@ const room = (() => {
       g = core.g,
       owner = m.ownerOf(g, g.active);
     if (what.turn !== g.turn) return { stale: true };
-    const next = m.copy(g);
-    let event = null;
+    const next = m.copy(g),
+      steps = [];
+    let event = null,
+      noted = g.notes;
+    const mark = () => {
+      steps.push([m.copy(next), next.log.filter((e) => e.n > noted)]);
+      noted = next.notes;
+    };
     if (what.type === "move") {
       // The board is the shared truth, so any phone may report what is on it.
-      for (const cells of what.moves)
+      for (const cells of what.moves) {
         if (!m.place(next, cells, what.added || [])) return { stale: true };
+        mark();
+      }
     } else if (what.type === "act") {
       if (owner === null || !controls(token, owner)) return { error: "It is not your turn." };
       event = m.act(next, what.input);
       if (event.error) return event;
+      mark();
     } else if (what.type === "pass") {
       const away = owner !== null && !online(core.seats[owner].token);
       if (!controls(token, owner) && !away) return { error: "It is not your turn." };
       m.pass(next);
+      mark();
     } else if (what.type === "undo") {
       const last = core.past.at(-1);
       if (!last) return { error: "Nothing to undo." };
@@ -136,9 +148,11 @@ const room = (() => {
       // Numbering keeps rising so phones never replay old announcements.
       core.g.notes = g.notes;
       m.note(core.g, { type: "undo" });
+      matchLog.undo(last.steps);
       return {};
     } else return { error: "Unknown action." };
-    core.past.push({ g, by: owner });
+    steps.forEach(([state, events]) => matchLog.add(state, events));
+    core.past.push({ g, by: owner, steps: steps.length });
     if (core.past.length > 8) core.past.shift();
     core.g = next;
     return { event };
@@ -347,6 +361,11 @@ const room = (() => {
       if (d.t === "state") {
         ({ state: seen, core, epoch } = d);
         save();
+        if (seen.started) {
+          matchLog.begin(core.id, seen.modeId, seen.g);
+          matchLog.follow(seen.g);
+          matchLog.replace(d.tape);
+        }
         if (waiting && link !== "ok") send(conn, { t: "do", id: waiting.id, what: waiting.what });
         if (link !== "ok") setLink("ok");
         else tell();
@@ -445,6 +464,7 @@ const room = (() => {
 
   function begin(modeId, options, seats) {
     core = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       modeId,
       options,
       started: true,
@@ -517,6 +537,7 @@ const room = (() => {
       publish();
     },
     again() {
+      core.id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       core.g = modes[core.modeId].create(core.options);
       core.past = [];
       publish();
@@ -548,6 +569,7 @@ const room = (() => {
         localStorage.removeItem(KEY);
       } catch {}
       role = null;
+      matchLog.finish();
       clearInterval(beat);
       // Give the last messages a moment to go out.
       setTimeout(() => role || hangUp(), 400);

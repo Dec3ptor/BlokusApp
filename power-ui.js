@@ -157,7 +157,7 @@ screens.power = (() => {
 
   function paint(v, g, now) {
     const calm = still.matches,
-      { outline, trace } = v;
+      { outline, trace, ctx } = v;
     const e = g.effects[g.active];
     if (e?.dictate && !g.done) {
       const cells = new Set(power.moves(g).flatMap((m) => m.cells));
@@ -193,7 +193,7 @@ screens.power = (() => {
         s = v.scale(i);
       outline(q, "#10131a", 9);
       outline(q, "#e9fbff", 5, "#9fe8ffcc");
-      stamp("freeze", x, y, s * 0.8, 1, "#0b4460");
+      stamp(ctx, "freeze", x, y, s * 0.8, 1, "#0b4460");
       ctx.beginPath();
       ctx.arc(q[1][0], q[1][1], s * 0.2, 0, 7);
       ctx.fillStyle = colours[c];
@@ -214,7 +214,7 @@ screens.power = (() => {
       ctx.lineWidth = 3;
       ctx.strokeStyle = tint[kind];
       ctx.stroke();
-      stamp(kind, x, y - lift, s * 0.92, spin, tint[kind]);
+      stamp(ctx, kind, x, y - lift, s * 0.92, spin, tint[kind]);
     }
     if (bolt && now - bolt.start < 1300 && !calm) {
       const centre = (c) => {
@@ -239,7 +239,7 @@ screens.power = (() => {
       }
     }
   }
-  function stamp(kind, x, y, size, spin, stroke) {
+  function stamp(ctx, kind, x, y, size, spin, stroke) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale((size / 24) * spin, size / 24);

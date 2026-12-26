@@ -2,7 +2,7 @@
 // the board and the player's abilities. The camera opens only to check a move.
 // Rules: rules.js and the mode. Phones and saving: room.js. Extras: screens[id].
 referee = (() => {
-  const HOLD = 1000; // A new piece must read the same for this long.
+  const HOLD = 700; // A new piece must read the same for this long.
   const el = {
     game: $("game"), top: $("gTop"), stage: $("gStage"), banner: $("gBanner"),
     panel: $("gPanel"), screen: $("gScreen"), sheet: $("gSheet"), body: $("gSheetBody"),
@@ -20,8 +20,10 @@ referee = (() => {
   let on = false,
     saved = null,
     s = null, // Latest room state.
-    place = "home", // "home", "join" or "match"
-    rot = 0, // How this phone last saw the board.
+    place = "home", // "home", "join", "match", "games" or "replay"
+    replay = null,
+    rot = 0, // Which way round this phone last saw the board.
+    undone = null, // Squares of an undone piece that may still be on the table.
     reading = null,
     note = "", // Camera advice under the turn title.
     bad = false,
@@ -83,7 +85,7 @@ referee = (() => {
       ? names[s.g.active] + " (" + names[1 + (s.g.sharedTurns % 3)] + "'s go)"
       : names[s.g.active];
   function facing() {
-    if (mode === "live" || !several() || !own().length) return rot;
+    if (!several() || !own().length) return rot;
     // On a personal phone, your own corner sits at the bottom left.
     const mine = rules().coloursOf(s.g, own()[0]);
     const k = corners.findIndex((i) => mine.includes(s.g.board[i]));
@@ -135,6 +137,14 @@ referee = (() => {
   // Every change to the match arrives here, whichever phone made it.
   function update(next) {
     if (!on) return;
+    if (replay) {
+      // A new match on another phone ends the replay; anything else can wait.
+      if (!next || next.g.done) return;
+      clearTimeout(replay.timer);
+      place = replay.back;
+      replay = s = null;
+      drawn = {};
+    }
     const before = s;
     s = next;
     if (!s) return render();
@@ -151,7 +161,9 @@ referee = (() => {
       bad = false;
       if (before?.g && before.g.turn !== s.g.turn) draft = null;
       if (el.sheet.open && drawn.sheetTurn !== undefined && drawn.sheetTurn !== s.g.turn) el.sheet.close();
-      visionFeed.refresh();
+      if (fresh.some((e) => e.type === "undo")) {
+        undone = before.g.board.flatMap((c, i) => (c && !s.g.board[i] ? [[i, c]] : []));
+      }
     }
     if (s.started) {
       fresh.forEach((e) => screen().event?.(e));
@@ -174,28 +186,35 @@ referee = (() => {
     animate();
   }
 
-  // Camera. live.js reports what it sees about ten times a second.
-  function track(state, scan) {
+  // Camera. lens.js reports every frame it has measured.
+  function see(state, cells, H) {
     if (!on || !s) return;
     const now = performance.now();
     let text = "",
       wrong = false;
-    if (state === "board") {
+    if (H) {
+      const [a, b] = [boardMath.at(H, 10, 10), boardMath.at(H, 11, 10)];
+      rot = (Math.round(Math.atan2(b[1] - a[1], b[0] - a[0]) / (Math.PI / 2)) + 4) % 4;
+    }
+    if (state === "good") {
+      searching = unread = 0;
+      [text, wrong] = judge(cells, now);
+    } else if (state === "unsure") {
+      // Usually a hand over the board: keep the last advice and wait.
       searching = 0;
-      unread = 0;
-      [text, wrong] = judge(scan, now);
+      return;
     } else if (state === "pieces") {
-      searching = 0;
-      text = scan ? "There it is." : demandNow()?.piece ? "Looking for the piece." : "";
+      if (cells) searching = 0;
+      text = cells ? "There it is." : "Looking for the piece.";
     } else if (state === "error") {
       text = "The camera cannot read this. Enter the move by hand.";
       unread = 1;
     } else {
       // Brief gaps are normal, so only speak up when they last.
       searching ||= now;
-      if (now - searching < 1500) return;
+      if (now - searching < 1500 || demandNow()?.piece) return;
       if (now - searching > 12000) unread = 1;
-      text = "Fit the whole board in view.";
+      text = "Point the camera at the board.";
     }
     if (text === note && wrong === bad) return;
     note = text;
@@ -204,21 +223,21 @@ referee = (() => {
   }
   function judge(scan, now) {
     if (s.g.done || !s.started) return ["", false];
-    const key = scan.join("") + s.rev;
-    if (reading?.key !== key) {
-      const r = rules().read(s.g, scan, rot);
-      reading = { key, r, since: now };
-      if (r.state !== "differs") rot = r.turns;
+    if (undone) {
+      if (undone.length && undone.every(([i, c]) => scan[i] === c)) return ["Take back the undone piece.", false];
+      undone = null;
     }
+    const key = scan.join("") + s.rev;
+    if (reading?.key !== key) reading = { key, r: rules().read(s.g, scan), since: now };
     const { r, since } = reading,
       held = now - since;
     if (sending) return ["Checking…", false];
     if (r.state === "moves") {
-      if (held < HOLD) return ["Hold still…", false];
+      if (held < HOLD) return ["Reading the piece…", false];
       submit(r.moves, r.added);
       return [sending ? "Checking…" : "", false];
     }
-    return r.state === "same" || held < HOLD ? ["", false] : [r.text, true];
+    return r.state === "same" || held < 1500 ? ["", false] : [r.text, true];
   }
   async function submit(moves, added) {
     sending = true;
@@ -235,13 +254,23 @@ referee = (() => {
     wantCamera = true;
     draft = null;
     unread = searching = 0;
-    if (mode === "live" || camera === "opening") return render();
+    if (lens.live || camera === "opening") return render();
     camera = "opening";
     render();
-    await $("scan").onclick();
-    camera = mode === "live" ? "" : "blocked";
-    if (!on || !wantCamera) return closeCamera();
-    fit();
+    const ready = await lens.open(el.stage, {
+      known: () => s?.g.board || board,
+      need() {
+        const piece = demandNow()?.piece;
+        return piece ? { piece, colour: s.g.active, ink: colours[s.g.active] } : null;
+      },
+      see,
+      paint: (ctx, P, now) => layer(ctx, P, 0, true, now),
+    });
+    if (!on || !wantCamera) {
+      camera = "";
+      return closeCamera();
+    }
+    camera = ready ? "" : "blocked";
     render();
   }
   function closeCamera() {
@@ -249,14 +278,13 @@ referee = (() => {
     note = "";
     bad = false;
     if (camera !== "opening") camera = "";
-    if (mode === "live") cancelCamera();
-    fit();
+    lens.close();
     render();
     if (on) draw();
   }
 
   // Drawing. P maps grid coordinates in the current view to canvas pixels.
-  function brushes(P, turns, live) {
+  function brushes(ctx, P, turns, live) {
     const at = (i) => xy(toView(i, turns));
     const toView = (i, n) => {
       for (let k = 0; k < n; k++) i = (i % 20) * 20 + 19 - Math.floor(i / 20);
@@ -268,6 +296,7 @@ referee = (() => {
       if (close) ctx.closePath();
     };
     return {
+      ctx,
       live,
       trace,
       outline(ps, stroke, width, fill) {
@@ -304,9 +333,9 @@ referee = (() => {
       },
     };
   }
-  function layer(P, turns, live, now) {
+  function layer(ctx, P, turns, live, now) {
     if (!s?.started) return;
-    const v = brushes(P, turns, live);
+    const v = brushes(ctx, P, turns, live);
     ctx.save();
     ctx.lineJoin = ctx.lineCap = "round";
     if (draft)
@@ -326,30 +355,26 @@ referee = (() => {
       const j = viewIndex(i, turns);
       tile(ctx, (j % 20) * 55 + 1.5, Math.floor(j / 20) * 55 + 1.5, 52, c);
     });
-    layer((x, y) => [x * 55, y * 55], turns, false, performance.now());
+    layer(ctx, (x, y) => [x * 55, y * 55], turns, false, performance.now());
   }
   // The camera redraws itself. The flat board only needs frames for effects.
   function animate() {
     cancelAnimationFrame(tick);
     const until = performance.now() + 1600;
     const step = () => {
-      if (!on || mode !== "view") return;
+      if (!on || lens.live) return;
       draw();
       if (performance.now() < until) tick = requestAnimationFrame(step);
     };
     step();
   }
-  // Fill the width with the camera, always keeping its central square visible.
   function fit() {
     if (!on) return;
-    const { width, height } = el.stage.getBoundingClientRect(),
-      side = Math.min(width, height);
-    const a = mode === "live" && video.videoWidth ? video.videoWidth / video.videoHeight : 1;
-    const size = mode === "live" ? side * Math.max(a, 1 / a) : side - 16;
-    $("grid").style.width = $("grid").style.height = Math.max(0, size) + "px";
+    const { width, height } = el.stage.getBoundingClientRect();
+    $("grid").style.width = $("grid").style.height = Math.max(0, Math.min(width, height) - 16) + "px";
+    $("frame").hidden = lens.live;
   }
   new ResizeObserver(fit).observe(el.stage);
-  video.addEventListener("resize", fit);
 
   const demandNow = () => (s && !s.g.done ? screen().demand?.(s.g) : null);
 
@@ -358,7 +383,12 @@ referee = (() => {
     const match = place === "match" && s?.started;
     el.screen.hidden = !!match;
     for (const part of [el.top, el.stage, el.panel]) part.hidden = !match;
-    if (match) {
+    if (place === "replay") {
+      el.screen.hidden = true;
+      for (const part of [el.top, el.stage, el.panel]) part.hidden = false;
+      renderTop();
+      renderReplay();
+    } else if (match) {
       renderTop();
       renderPanel();
     } else renderScreen();
@@ -385,12 +415,104 @@ referee = (() => {
             '<em>' + "<u></u>".repeat(held) + "</em></button>"
           );
         }).join("") +
-        '</div><button id="gMenu" aria-label="Menu">' + svg(art.menu) + "</button>",
+        "</div>" + (place === "replay" ? "" : '<button id="gMenu" aria-label="Menu">' + svg(art.menu) + "</button>"),
+    );
+  }
+  // Replay reuses the match screen with a recorded state instead of a live one.
+  const pieceText = (id) =>
+    ({ 1: "a single square", 2: "a two-square piece" })[id] || "the " + id + " piece";
+  const clock = (ms) => Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0");
+  function openReplay(tape) {
+    closeCamera();
+    if (!replay) replay = { back: place, s };
+    clearTimeout(replay.timer);
+    Object.assign(replay, { tape, i: 0, playing: true });
+    place = "replay";
+    drawn = {};
+    showStep(0);
+  }
+  function showStep(i) {
+    const { tape } = replay,
+      last = tape.steps.length - 1;
+    clearTimeout(replay.timer);
+    replay.i = Math.max(0, Math.min(last, i));
+    const now = tape.steps[replay.i],
+      g = matchLog.unpack(now);
+    s = {
+      modeId: tape.modeId, role: "solo", link: "ok", started: true, rev: "r" + replay.i, last: null, g,
+      seats: range(g.players).map(() => ({ claimed: false, online: true, mine: true, own: false })),
+    };
+    g.log.forEach((e) => replay.playing && screen().event?.(e));
+    const moved = g.log.filter((e) => e.type === "move").flatMap((e) => e.cells);
+    pulse = moved.length ? { cells: moved, start: performance.now() } : null;
+    if (replay.i === last) replay.playing = false;
+    if (replay.playing) replay.timer = setTimeout(() => showStep(replay.i + 1), 1300);
+    render();
+    animate();
+  }
+  function renderReplay() {
+    const { tape, i, playing } = replay,
+      { g } = s,
+      move = g.log.find((e) => e.type === "move");
+    const lines = g.log.map((e) => (e.type === "move" ? names[e.by] + " placed " + pieceText(e.piece) + "." : eventText(e))).filter(Boolean);
+    const by = move?.by || g.log[0]?.by || 1;
+    let title = i ? "Turn " + (move ? move.turn + 1 : g.turn + 1) : "Start";
+    if (g.done) {
+      const { winners } = rules().standings(g);
+      title = winners.length === 1 ? winners[0].name + " wins" : "It's a tie";
+    }
+    const icon = playing ? "M8 5v14M16 5v14" : "M7 4l13 8l-13 8Z";
+    // The slider must survive its own dragging, so only its value is updated.
+    if (!$("gSlide"))
+      put(
+        el.panel,
+        '<div class="turn"><div><h1></h1><p role="status"></p></div></div><input id="gSlide" type="range" min="0" aria-label="Move">' +
+          '<div class="acts"><button data-act="replay-exit">Done</button><button data-act="replay-back" aria-label="Previous move">' + svg("M15 5l-7 7l7 7") +
+          '</button><button data-act="replay-play" class="primary"></button><button data-act="replay-next" aria-label="Next move">' + svg("M9 5l7 7l-7 7") + "</button></div>",
+      );
+    el.panel.querySelector(".turn").style.setProperty("--chip", colours[by]);
+    el.panel.querySelector("h1").textContent = title;
+    el.panel.querySelector("p").textContent = [clock(tape.steps[i].at - tape.steps[0].at), ...lines].join(" · ");
+    const slide = $("gSlide"),
+      play = el.panel.querySelector('[data-act="replay-play"]');
+    slide.max = tape.steps.length - 1;
+    slide.value = i;
+    play.innerHTML = svg(icon);
+    play.setAttribute("aria-label", playing ? "Pause" : "Play");
+  }
+  function closeReplay() {
+    clearTimeout(replay.timer);
+    const { back, s: before } = replay;
+    replay = null;
+    place = back;
+    s = back === "match" ? room.state || before : null;
+    pulse = null;
+    drawn = {};
+    render();
+    draw();
+  }
+  function renderGames(back) {
+    const games = matchLog.games();
+    put(
+      el.screen,
+      back + "<h1>Past games</h1>" +
+        (games.length
+          ? '<div class="games">' + games.map((x) => {
+              const g = matchLog.unpack(x.steps.at(-1)),
+                m = modes[x.modeId],
+                { winners } = m.standings(g),
+                took = Math.max(1, Math.round((x.steps.at(-1).at - x.steps[0].at) / 60000));
+              return '<button data-game="' + esc(x.id) + '">' + '<span class="won">' + (g.done ? winners : []).flatMap((w) => w.colours).map(chip).join("") + "</span><span><strong>" +
+                (g.done ? (winners.length === 1 ? winners[0].name + " won" : "Tie") : "Unfinished") + "</strong>" +
+                new Date(x.steps[0].at).toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " · " + g.turn + " turns · " + took + " min</span></button>";
+            }).join("") + "</div>"
+          : "<p>Finished matches appear here.</p>") +
+        '<button class="plain" data-act="home">Back</button>',
     );
   }
   function renderPanel() {
     const { g } = s,
-      live = mode === "live",
+      live = lens.live,
       p = owner(),
       mine = isMine(),
       personal = several() && p !== null && s.seats[p].own;
@@ -406,7 +528,8 @@ referee = (() => {
       const { winners } = rules().standings(g);
       title = winners.length === 1 ? winners[0].name + " wins" : "It's a tie";
       sub = winners[0].left + " squares left";
-      if (s.role !== "guest") actions = '<button class="primary" data-act="again">Play again</button>';
+      actions = '<button data-act="watch">Watch replay</button>';
+      if (s.role !== "guest") actions += '<button class="primary" data-act="again">Play again</button>';
     } else {
       title = personal ? "Your turn" + (rules().coloursOf(g, p).length > 1 ? ", " + names[g.active] : "") : turnName() + "'s turn";
       if (owner() === null) title = turnName();
@@ -459,6 +582,7 @@ referee = (() => {
   // Before the match: start, join, lobby.
   function renderScreen() {
     const back = '<button class="back" data-act="exit" aria-label="Close">' + svg(art.close) + "</button>";
+    if (place === "games") return renderGames(back);
     if (place === "match" && s && !s.started) return renderLobby(back);
     if (place === "match" || place === "join") {
       const state = s || room.state;
@@ -484,7 +608,8 @@ referee = (() => {
         '<div class="count" role="group" aria-label="Players">' + [2, 3, 4].map((n) => '<button data-count="' + n + '" aria-pressed="' + (n === count) + '">' + n + " players</button>").join("") + "</div>" +
         '<button class="' + (old ? "" : "primary") + '" data-act="solo">Play on one phone</button>' +
         '<button data-act="host">Everyone uses their phone</button>' +
-        '<button class="plain" data-act="join">Join with a code</button>',
+        '<button class="plain" data-act="join">Join with a code</button>' +
+        (matchLog.games().length ? '<button class="plain" data-act="games">Past games</button>' : ""),
     );
   }
   let joining = false,
@@ -529,8 +654,8 @@ referee = (() => {
     const canAct = mayCheck() || s.role === "host";
     const undo = s.last !== null && (s.role !== "guest" || s.seats[s.last]?.own);
     const rows = [
-      !s.g.done && canAct && mode !== "live" && ["hand", "Enter a move by hand"],
-      several() && !s.g.done && mode !== "live" && !mayCheck() && ["camera", "Check the board"],
+      !s.g.done && canAct && !lens.live && ["hand", "Enter a move by hand"],
+      several() && !s.g.done && !lens.live && !mayCheck() && ["camera", "Check the board"],
       undo && ["undo", "Undo last turn"],
       !s.g.done && (isMine() || isAway()) && ["pass", "Pass " + names[s.g.active] + "'s turn"],
       s.role !== "guest" && ["phones", s.role === "solo" ? "Add more phones" : "Show join code"],
@@ -557,6 +682,20 @@ referee = (() => {
   }
   const qrReady = () => room.script("vendor/qrcode.js").then(() => ((drawn.gScreen = null), render())).catch(() => {});
   async function run(act) {
+    if (act === "games" || act === "home") {
+      place = act;
+      return render();
+    }
+    if (act === "watch") return matchLog.tape && openReplay(matchLog.tape);
+    if (act === "replay-exit") return closeReplay();
+    if (act === "replay-back" || act === "replay-next") {
+      replay.playing = false;
+      return showStep(replay.i + (act === "replay-next" ? 1 : -1));
+    }
+    if (act === "replay-play") {
+      replay.playing = !replay.playing;
+      return showStep(replay.playing && replay.i === replay.tape.steps.length - 1 ? 0 : replay.i);
+    }
     if (act === "camera") return openCamera();
     if (act === "camera-off") return closeCamera();
     if (act === "again") return room.again();
@@ -636,12 +775,14 @@ referee = (() => {
     render();
   }
   function reset(where) {
+    clearTimeout(replay?.timer);
+    replay = null;
     place = where;
     s = null;
     rot = 0;
     heard = 0;
     lastTurn = null;
-    draft = reading = pulse = null;
+    draft = reading = pulse = undone = null;
     joining = joinFail = false;
     note = "";
     bad = false;
@@ -659,7 +800,12 @@ referee = (() => {
     const b = e.target.closest("button");
     if (!b || el.sheet.contains(b)) return;
     const d = b.dataset;
-    if (b.id === "gMenu") return menu();
+    if (b.id === "gMenu") return place === "replay" ? null : menu();
+    if (place === "replay" && !d.act) return;
+    if (d.game) {
+      const tape = matchLog.games().find((x) => x.id === d.game);
+      return tape && openReplay(tape);
+    }
     if (d.count) return (count = +d.count), render();
     if (d.mode) return (picked = d.mode), render();
     if (d.seat) return room.seat(+d.seat);
@@ -688,6 +834,11 @@ referee = (() => {
   el.game.addEventListener("submit", (e) => {
     e.preventDefault();
     if ($("gCode").value.trim()) join($("gCode").value);
+  });
+  el.game.addEventListener("input", (e) => {
+    if (e.target.id !== "gSlide") return;
+    replay.playing = false;
+    showStep(+e.target.value);
   });
   el.sheet.addEventListener("click", (e) => {
     // Tapping outside the sheet closes it.
@@ -735,6 +886,7 @@ referee = (() => {
     el.game.hidden = true;
     el.banner.hidden = true;
     $("hintBar").before($("frame"));
+    $("frame").hidden = false;
     $("grid").style.width = $("grid").style.height = "";
     lock?.release?.();
     lock = null;
@@ -763,9 +915,8 @@ referee = (() => {
     stayAwake();
     // Phones often stop the camera in the background.
     if (!wantCamera) return;
-    const ended = video.srcObject?.getVideoTracks()[0]?.readyState !== "live";
-    if (mode === "live" && ended) cancelCamera();
-    if (mode !== "live") openCamera();
+    if (lens.stalled) lens.close();
+    if (!lens.live) openCamera();
     else video.play().catch(() => {});
   });
 
@@ -787,19 +938,9 @@ referee = (() => {
     get on() {
       return on;
     },
-    // What the loose-piece finder should look for on this turn.
-    goal() {
-      const id = demandNow()?.piece;
-      return {
-        move: id ? { id, form: formOf(id), cells: formOf(id) } : null,
-        left: s ? rules().squaresLeft(s.g, s.g.active) : 89,
-      };
-    },
-    track,
     review: () => draw(),
     render,
     paintFlat,
-    paint: (P, now) => layer(P, rot, true, now),
     peek: () => ({ s, rot }),
   };
 })();
