@@ -46,10 +46,8 @@ function choose(g, rnd, lure) {
 }
 const size = (id) => (id === "1" ? 1 : id === "2" ? 2 : /[34]$/.test(id) ? +id.at(-1) : 5);
 const forcing = {
-  // Waste a small, flexible piece that would normally be saved for the end.
+  // Force the smallest piece allowed, to waste a turn.
   smallest: (o) => [...o].sort((a, b) => size(a.piece) - size(b.piece) || a.n - b.n)[0],
-  // The same, if pieces under four squares were protected.
-  "smallest, 4+": (o) => forcing.smallest(o.some((p) => size(p.piece) > 3) ? o.filter((p) => size(p.piece) > 3) : o),
   // Force whichever piece has the fewest places to go.
   scarcest: (o) => o[0],
   random: (o, rnd) => o[Math.floor(rnd() * o.length)],
@@ -123,7 +121,7 @@ if (only.includes("attacks")) {
 console.log("\nCost of one attack: extra squares the victim (and attacker) has left at the end");
 const copy = (g) => JSON.parse(JSON.stringify(g));
 for (const [kind, style] of [
-  ["dictate", "smallest"], ["dictate", "scarcest"], ["dictate", "random"], ["dictate", "smallest, 4+"],
+  ["dictate", "smallest"], ["dictate", "scarcest"], ["dictate", "random"],
   ["freeze"],
 ]) {
   const phases = { early: [], middle: [], late: [] }, mine = [], win = [];

@@ -90,7 +90,13 @@ test("dictate only offers pieces the victim can place", () => {
   for (const { piece, n } of power.optionsFor(g, "dictate", 2)) {
     assert(n > 0);
     assert(!inventory(g.board, 2).used.has(piece));
+    assert(power.moves(g, 2).find((m) => m.id === piece).cells.length >= 4);
   }
+  // With only small pieces playable, there is nothing to dictate.
+  const small = power.moves(g, 2).find((m) => m.cells.length < 4).id;
+  g.effects[2] = { dictate: { piece: small } };
+  assert.equal(power.moves(g, 2).every((m) => m.cells.length < 4), true);
+  assert.deepEqual(power.optionsFor(g, "dictate", 2), []);
 });
 test("freeze removes a corner and always leaves a move", () => {
   const g = opened();

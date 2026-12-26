@@ -25,7 +25,7 @@ screens.power = (() => {
     reverse: "#c2fa65",
   };
   const about = {
-    dictate: "Choose the piece a rival must play next.",
+    dictate: "Choose a piece of four or more squares that a rival must play next.",
     freeze: "Block one corner on a rival's next turn.",
     shield: "Blocks the next attack on you by itself.",
     steal: "Take a stored ability from a rival.",

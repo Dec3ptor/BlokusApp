@@ -134,11 +134,13 @@ const power = (() => {
       (c) => base.ownerOf(g, c) !== null && base.ownerOf(g, c) !== me,
     );
   };
-  // Pieces a rival can be told to play, scarcest first.
+  // Pieces a rival can be told to play, scarcest first. Pieces under four
+  // squares are protected: forcing those out early proved far too strong.
   function dictateOptions(g, c) {
     if (g.out.includes(c) || g.effects[c]?.dictate) return [];
     const count = {};
-    for (const m of base.moves(g, c)) count[m.id] = (count[m.id] || 0) + 1;
+    for (const m of base.moves(g, c))
+      if (m.cells.length >= 4) count[m.id] = (count[m.id] || 0) + 1;
     return Object.entries(count)
       .map(([piece, n]) => ({ piece, n }))
       .sort((a, b) => a.n - b.n);
