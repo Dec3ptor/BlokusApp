@@ -12,6 +12,11 @@
 //     turn(g, avoid)           a new turn starts
 //     act(g, input)            the active player does something; return an event
 //                              or { error }. Rooms, undo and sync use this.
+//     reply(g, player, input)  a player answers something out of turn
+//     fix(g, c, piece, cells)  an action that would make a refused piece legal:
+//                              { label, input }, offered next to the reason
+//     shared(g)                who plays the shared colour, if not by rotation
+//     players, best            player counts offered, and the usual one
 //     hide(g, mine)            remove what other phones must not see
 //   });
 //
@@ -188,7 +193,12 @@ const defineMode = (() => {
               names[trial.active] + "'s turn.",
           };
         const text = explain(trial, mine);
-        if (!place(trial, mine, added)) return { ...base, state: "wrong", text };
+        if (!place(trial, mine, added)) {
+          const id = !found.length && mine.length <= 5 && ids[normal(mine.map(xy))];
+          const fix = id && baseMoves(g, g.active).some((m) => String(m.cells) === String(mine))
+            ? def.fix?.(g, g.active, id, mine) : null;
+          return { ...base, state: "wrong", text, fix };
+        }
         found.push(mine);
         rest = rest.filter((i) => !mine.includes(i));
       }
@@ -196,10 +206,14 @@ const defineMode = (() => {
         ? { ...base, state: "wrong", text: "The game has already finished." }
         : { ...base, state: "moves", moves: found };
     }
+    // The player who places for a colour now, including the shared one.
+    const playerFor = (g, c = g.active) =>
+      ownerOf(g, c) ?? def.shared?.(g) ?? g.sharedTurns % 3;
     const mode = {
       ...def, create, place, pass, moves, read, note, copy,
       baseMoves, ownerOf, coloursOf, playerName, squaresLeft, usedBy, toView,
-      standings,
+      standings, playerFor,
+      reply: (g, p, input) => def.reply?.(g, p, input) ?? { error: "Nothing to answer." },
       act: (g, input) => def.act?.(g, input) ?? { error: "Nothing to do." },
       // What a phone that controls these players may see.
       view(g, mine) {

@@ -7,6 +7,9 @@
 //   slots(g, p)            [{ icon, label, count, why }] buttons for player p
 //   use(g, index, tools)   a slot was tapped; finish with tools.act(input)
 //   event(e)               react to a new event, for effects
+//   badge(g, p)            HTML under a player's score, such as coins
+//   ask(g)                 { key, player, title, text, yes, no } for one player
+//   loud(e)                { text, ink } to flash across the screen
 //   paint(v, g, now)       draw over the board; v places squares on the canvas
 const screens = {};
 screens.power = (() => {
@@ -216,28 +219,7 @@ screens.power = (() => {
       ctx.stroke();
       stamp(ctx, kind, x, y - lift, s * 0.92, spin, tint[kind]);
     }
-    if (bolt && now - bolt.start < 1300 && !calm) {
-      const centre = (c) => {
-        const cells = range(400).filter((i) => g.board[i] === c),
-          ps = (cells.length ? cells : [corners[c - 1]]).map(v.mid);
-        return [0, 1].map((k) => ps.reduce((s, p) => s + p[k], 0) / ps.length);
-      };
-      const [a, b] = [centre(bolt.by), centre(bolt.to)];
-      const reach = Math.min(1, (now - bolt.start) / 350);
-      for (let n = 0; n < 3; n++) {
-        const line = range(13).map((k) => {
-          const t = (k / 12) * reach,
-            j = k && k < 12 ? 46 : 0;
-          return [0, 1].map((d) => a[d] + (b[d] - a[d]) * t + (Math.random() - 0.5) * j);
-        });
-        trace(line, false);
-        ctx.shadowColor = tint[bolt.kind];
-        ctx.shadowBlur = 24;
-        ctx.strokeStyle = n ? tint[bolt.kind] : "white";
-        ctx.lineWidth = n ? 3 : 7;
-        ctx.stroke();
-      }
-    }
+    if (bolt && now - bolt.start < 1300) v.lightning(g, bolt, now);
   }
   function stamp(ctx, kind, x, y, size, spin, stroke) {
     ctx.save();
@@ -257,7 +239,7 @@ screens.power = (() => {
     paint,
     event(e) {
       if (["use", "blocked"].includes(e.type) && e.to)
-        bolt = { by: e.by, to: e.to, kind: e.kind, start: performance.now() };
+        bolt = { by: e.by, to: e.to, ink: tint[e.kind], start: performance.now() };
     },
     help: () =>
       "<p>Normal Blokus rules. Fewest squares left wins. Cover an icon with your piece to collect it.</p>" +

@@ -133,6 +133,11 @@ const room = (() => {
       event = m.act(next, what.input);
       if (event.error) return event;
       mark();
+    } else if (what.type === "reply") {
+      if (!controls(token, what.player)) return { error: "That is not your answer to give." };
+      event = m.reply(next, what.player, what.input);
+      if (event.error) return event;
+      mark();
     } else if (what.type === "pass") {
       const away = owner !== null && !online(core.seats[owner].token);
       if (!controls(token, owner) && !away) return { error: "It is not your turn." };

@@ -32,6 +32,8 @@ referee = (() => {
     draft = null, // Squares entered by hand.
     manual = false, // Keep offering hand entry once someone has needed it.
     sending = false,
+    fixing = null, // An action that would make a refused piece legal.
+    asked = "", // The last question this phone was shown.
     heard = 0, // Last event announced.
     lastTurn = null,
     pulse = null,
@@ -82,7 +84,7 @@ referee = (() => {
   }
   const turnName = () =>
     owner() === null
-      ? names[s.g.active] + " (" + names[1 + (s.g.sharedTurns % 3)] + "'s go)"
+      ? names[s.g.active] + " (" + names[1 + rules().playerFor(s.g)] + "'s go)"
       : names[s.g.active];
   function facing() {
     if (!several() || !own().length) return rot;
@@ -159,6 +161,7 @@ referee = (() => {
       reading = null;
       note = "";
       bad = false;
+      fixing = null;
       if (before?.g && before.g.turn !== s.g.turn) draft = null;
       if (el.sheet.open && drawn.sheetTurn !== undefined && drawn.sheetTurn !== s.g.turn) el.sheet.close();
       if (fresh.some((e) => e.type === "undo")) {
@@ -169,7 +172,9 @@ referee = (() => {
       fresh.forEach((e) => screen().event?.(e));
       const moved = fresh.filter((e) => e.type === "move").flatMap((e) => e.cells);
       if (moved.length) pulse = { cells: moved, start: performance.now() };
-      banner(fresh.map(eventText).filter(Boolean).slice(-2).join(" "));
+      banner(fresh.map(eventText).filter(Boolean).slice(-3).join(" "));
+      const shout = fresh.map((e) => screen().loud?.(e)).find(Boolean);
+      if (shout) splash(shout);
       const turn = s.g.turn + "/" + s.g.active;
       if (turn !== lastTurn) {
         const mine = several() && owner() !== null && s.seats[owner()].own && !s.g.done;
@@ -184,6 +189,39 @@ referee = (() => {
     }
     render();
     animate();
+    question();
+  }
+  const pending = () => {
+    const q = s?.started && !s.g.done && !replay && screen().ask?.(s.g);
+    return q && s.seats[q.player].mine ? q : null;
+  };
+  // Put a rival's question to the player it is for, on whichever phone is theirs.
+  function question(again) {
+    const q = pending();
+    if (!q) {
+      if (asked && el.sheet.open && drawn.asking) el.sheet.close();
+      asked = "";
+      return;
+    }
+    if (q.key === asked && !again) return;
+    asked = q.key;
+    if (several()) chime();
+    sheet("<h2>" + esc(q.title) + "</h2><p>" + esc(q.text) + '</p><div class="acts"><button data-answer="">' + esc(q.no) + '</button><button class="primary" data-answer="1">' + esc(q.yes) + "</button></div>", (e) => {
+      const b = e.target.closest("[data-answer]");
+      if (!b) return;
+      el.sheet.close();
+      send({ type: "reply", player: q.player, input: { yes: !!b.dataset.answer } });
+    });
+    drawn.asking = true;
+  }
+  function splash({ text, ink }) {
+    const box = document.createElement("div");
+    box.className = "splash";
+    box.style.setProperty("--chip", ink);
+    box.textContent = text;
+    el.game.append(box);
+    setTimeout(() => box.remove(), 1500);
+    navigator.vibrate?.([80, 40, 160]);
   }
 
   // Camera. lens.js reports every frame it has measured.
@@ -216,6 +254,7 @@ referee = (() => {
       if (now - searching > 12000) unread = 1;
       text = "Point the camera at the board.";
     }
+    if (!wrong) fixing = null;
     if (text === note && wrong === bad) return;
     note = text;
     bad = wrong;
@@ -237,7 +276,9 @@ referee = (() => {
       submit(r.moves, r.added);
       return [sending ? "Checking…" : "", false];
     }
-    return r.state === "same" || held < 1500 ? ["", false] : [r.text, true];
+    if (r.state === "same" || held < 1500) return ["", false];
+    fixing = r.fix || null;
+    return [r.text, true];
   }
   async function submit(moves, added) {
     sending = true;
@@ -322,6 +363,29 @@ referee = (() => {
           [a, b] = [P(x, y), P(x + 1, y + 1)];
         return Math.hypot(a[0] - b[0], a[1] - b[1]) / Math.SQRT2;
       },
+      // A crackle of lightning from one colour's pieces to another's.
+      lightning(g, { by, to, ink, start }, now) {
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const centre = (c) => {
+          const cells = range(400).filter((i) => g.board[i] === c),
+            ps = (cells.length ? cells : [corners[c - 1]]).map((i) => this.mid(i));
+          return [0, 1].map((k) => ps.reduce((s, p) => s + p[k], 0) / ps.length);
+        };
+        const [a, b] = [centre(by), centre(to)], reach = Math.min(1, (now - start) / 350);
+        ctx.save();
+        for (let n = 0; n < 3; n++) {
+          trace(range(13).map((k) => {
+            const t = (k / 12) * reach, j = k && k < 12 ? 46 : 0;
+            return [0, 1].map((d) => a[d] + (b[d] - a[d]) * t + (Math.random() - 0.5) * j);
+          }), false);
+          ctx.shadowColor = ink;
+          ctx.shadowBlur = 24;
+          ctx.strokeStyle = n ? ink : "white";
+          ctx.lineWidth = n ? 3 : 7;
+          ctx.stroke();
+        }
+        ctx.restore();
+      },
       // Match squares above, right, below and left of i as seen on screen.
       around(i) {
         const [x, y] = at(i);
@@ -401,7 +465,7 @@ referee = (() => {
     const order = g.dir > 0 ? rows : [...rows].reverse();
     put(
       el.top,
-      '<div id="gPlayers">' +
+      '<div id="gPlayers"' + (screen().badge ? ' class="tall"' : "") + ">" +
         order.map((r) => {
           const seat = s.seats[r.player],
             now = !g.done && owner() === r.player,
@@ -412,7 +476,7 @@ referee = (() => {
             (now ? ", playing now" : "") + (seat.online ? "" : ", phone away") + '">' +
             r.colours.map(chip).join("") + "<span>" + r.left + "</span>" +
             (seat.online ? "" : svg(art.away)) +
-            '<em>' + "<u></u>".repeat(held) + "</em></button>"
+            "<em>" + (screen().badge ? (g.done ? "" : screen().badge(g, r.player)) : "<u></u>".repeat(held)) + "</em></button>"
           );
         }).join("") +
         "</div>" + (place === "replay" ? "" : '<button id="gMenu" aria-label="Menu">' + svg(art.menu) + "</button>"),
@@ -553,6 +617,8 @@ referee = (() => {
       else if (mayCheck())
         actions = (manual ? '<button data-act="hand">Enter by hand</button>' : "") + check;
     }
+    if (fixing && mine && !g.done) actions = '<button class="primary danger" data-act="fix">' + esc(fixing.label) + "</button>" + (draft ? '<button data-act="hand-stop">Cancel</button>' : "");
+    if (pending() && !el.sheet.open) actions += '<button data-act="answer">Answer offer</button>';
     if (lost && !g.done) {
       sub = away ? "The host phone dropped out. Nothing is lost." : "Reconnecting…";
       if (s.problem === "old") sub = "This phone has an older version. Reload the page.";
@@ -597,7 +663,8 @@ referee = (() => {
       );
     }
     const old = room.stored(),
-      all = Object.values(modes);
+      all = Object.values(modes),
+      counts = modes[picked].players || [2, 3, 4];
     put(
       el.screen,
       back + "<h1>" + (all.length > 1 ? "Choose a mode" : all[0].name) + "</h1>" +
@@ -605,7 +672,7 @@ referee = (() => {
           ? '<div class="modes">' + all.map((m) => '<button data-mode="' + m.id + '" aria-pressed="' + (m.id === picked) + '"><strong>' + m.name + "</strong>" + m.blurb + "</button>").join("") + "</div>"
           : "<p>" + all[0].blurb + "</p>") +
         (old ? '<button class="primary" data-act="resume">Continue match</button><h2>New match</h2>' : "") +
-        '<div class="count" role="group" aria-label="Players">' + [2, 3, 4].map((n) => '<button data-count="' + n + '" aria-pressed="' + (n === count) + '">' + n + " players</button>").join("") + "</div>" +
+        '<div class="count" role="group" aria-label="Players">' + counts.map((n) => '<button data-count="' + n + '" aria-pressed="' + (n === count) + '">' + n + " players</button>").join("") + "</div>" +
         '<button class="' + (old ? "" : "primary") + '" data-act="solo">Play on one phone</button>' +
         '<button data-act="host">Everyone uses their phone</button>' +
         '<button class="plain" data-act="join">Join with a code</button>' +
@@ -639,6 +706,7 @@ referee = (() => {
   }
   function sheet(html, tap, turn) {
     drawn.sheetTurn = turn;
+    drawn.asking = false;
     el.body.innerHTML = html;
     el.body.onclick = tap;
     if (!el.sheet.open) el.sheet.showModal();
@@ -696,6 +764,14 @@ referee = (() => {
       replay.playing = !replay.playing;
       return showStep(replay.playing && replay.i === replay.tape.steps.length - 1 ? 0 : replay.i);
     }
+    if (act === "answer") return question(true);
+    if (act === "fix") {
+      const { input } = fixing,
+        byHand = !!draft;
+      fixing = null;
+      await send({ type: "act", input });
+      return byHand ? run("hand-done") : undefined;
+    }
     if (act === "camera") return openCamera();
     if (act === "camera-off") return closeCamera();
     if (act === "again") return room.again();
@@ -711,7 +787,7 @@ referee = (() => {
       return render(), draw();
     }
     if (act === "hand-stop") {
-      draft = null;
+      draft = fixing = null;
       bad = false;
       note = "";
       if (!several()) openCamera();
@@ -724,6 +800,7 @@ referee = (() => {
       if (r.state !== "moves") {
         note = r.text || "Tap the squares the piece covers.";
         bad = true;
+        fixing = r.fix || null;
         return render();
       }
       return submit(r.moves, r.added);
@@ -784,7 +861,8 @@ referee = (() => {
     lastTurn = null;
     draft = reading = pulse = undone = null;
     joining = joinFail = false;
-    note = "";
+    note = asked = "";
+    fixing = null;
     bad = false;
     drawn = {};
   }
@@ -807,7 +885,13 @@ referee = (() => {
       return tape && openReplay(tape);
     }
     if (d.count) return (count = +d.count), render();
-    if (d.mode) return (picked = d.mode), render();
+    if (d.mode) {
+      picked = d.mode;
+      const m = modes[picked];
+      if (m.best) count = m.best;
+      if (m.players && !m.players.includes(count)) count = m.players[0];
+      return render();
+    }
     if (d.seat) return room.seat(+d.seat);
     if (d.player) {
       const seat = s.seats[d.player],
@@ -821,6 +905,8 @@ referee = (() => {
       if (slot.why) return banner(slot.why);
       return screen().use(s.g, +d.slot, {
         turns: facing(),
+        player: holder(),
+        personal: several(),
         shape,
         sheet: (html, tap) => sheet(html, tap, s.g.turn),
         act(input) {
@@ -844,6 +930,8 @@ referee = (() => {
     // Tapping outside the sheet closes it.
     if (e.target === el.sheet) el.sheet.close();
   });
+  // An unanswered question leaves a button behind.
+  el.sheet.addEventListener("close", () => on && render());
   el.banner.onclick = () => (el.banner.hidden = true);
   $("grid").addEventListener("click", (e) => {
     if (!on || !draft) return;
@@ -855,6 +943,7 @@ referee = (() => {
     if (s.g.board[i]) return;
     if (!draft.delete(i) && draft.size < 5) draft.add(i);
     bad = false;
+    fixing = null;
     note = "";
     render();
     draw();
